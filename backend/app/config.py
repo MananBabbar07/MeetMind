@@ -1,0 +1,59 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "MeetMind"
+    environment: Literal["local", "test", "staging", "production"] = "local"
+    debug: bool = False
+    log_level: str = "INFO"
+    api_v1_prefix: str = "/api/v1"
+
+    database_url: str = "postgresql+asyncpg://meetmind:meetmind@postgres:5432/meetmind"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+
+    redis_url: str = "redis://redis:6379/0"
+    celery_broker_url: str = "redis://redis:6379/2"
+    celery_result_backend: str = "redis://redis:6379/3"
+
+    jwt_secret_key: str = Field(
+        default="change-this-secret-key-to-a-long-random-value-at-least-32-chars",
+        min_length=32,
+    )
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 15
+    refresh_token_expire_days: int = 7
+
+    default_org_max_meeting_minutes: int = 600
+    default_org_max_storage_bytes: int = 10_737_418_240
+    default_org_max_requests: int = 10_000
+
+    invitation_expire_hours: int = 72
+
+    llm_provider: Literal["ollama", "openai"] = "ollama"
+    llm_base_url: str = "http://host.docker.internal:11434/v1"
+    llm_api_key: str = "ollama"
+    llm_model: str = "llama3.2:3b"
+    llm_timeout_seconds: float = 60.0
+
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    seed_org_name: str = "MeetMind Demo"
+    seed_org_slug: str = "meetmind-demo"
+    seed_default_password: str = "DemoPassword123!"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
