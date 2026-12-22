@@ -17,6 +17,8 @@ class OrgPolicyUpdateRequest(BaseModel):
     live_confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     consent_required: bool | None = None
     retention_days: int | None = Field(default=None, ge=1, le=3650)
+    audio_retention_days: int | None = Field(default=None, ge=0, le=3650)
+    transcript_retention_days: int | None = Field(default=None, ge=0, le=3650)
 
 
 class OrgPolicyResponse(TimestampedModel):
@@ -31,3 +33,5 @@ class OrgPolicyResponse(TimestampedModel):
     live_confidence_threshold: float
     consent_required: bool
     retention_days: int
+    audio_retention_days: int
+    transcript_retention_days: int | None

@@ -134,8 +134,14 @@ async def test_meeting_permissions_layered_on_org_roles(client: AsyncClient) -> 
     assert guest_list.status_code == 200
     assert guest_list.json() == []
 
-    creator_delete = await client.delete(
+    creator_delete_denied = await client.delete(
         f"/api/v1/orgs/{org_id}/meetings/{meeting_id}",
         headers=auth_headers(creator),
     )
-    assert creator_delete.status_code == 204
+    assert creator_delete_denied.status_code == 403
+
+    owner_delete = await client.delete(
+        f"/api/v1/orgs/{org_id}/meetings/{meeting_id}",
+        headers=auth_headers(owner),
+    )
+    assert owner_delete.status_code == 204

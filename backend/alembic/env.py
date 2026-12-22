@@ -30,6 +30,9 @@ from app.db.models import (
     PIIMapping,
     PipelineJob,
     PipelineStageRun,
+    QAMessage,
+    QAMessageMeeting,
+    QASession,
     Transcript,
     TranscriptSegment,
     User,
@@ -60,6 +63,9 @@ _MODELS = (
     ItemRevision,
     HumanLabel,
     LLMUsage,
+    QASession,
+    QAMessage,
+    QAMessageMeeting,
 )
 
 config = context.config

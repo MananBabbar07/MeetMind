@@ -21,8 +21,10 @@ from evals.metrics import (
     compute_wer,
     match_items,
 )
+from evals.retrieval_eval import run_retrieval_eval
 
 DEFAULT_DATASET = Path("/evals/data/synthetic/meetings.json")
+DEFAULT_RETRIEVAL_DATASET = Path("/evals/data/synthetic/retrieval.json")
 DEFAULT_THRESHOLDS = Path("/evals/thresholds.json")
 
 
@@ -34,7 +36,8 @@ def _resolve_path(candidate: Path, fallback_relative: str) -> Path:
 
 async def run_eval(mode: str, dataset_path: Path, thresholds_path: Path) -> dict[str, Any]:
     dataset = load_dataset(dataset_path)
-    thresholds = json.loads(thresholds_path.read_text(encoding="utf-8"))
+    thresholds_text = await asyncio.to_thread(thresholds_path.read_text, encoding="utf-8")
+    thresholds = json.loads(thresholds_text)
     matching = thresholds.get("matching", {})
     min_sim = float(matching.get("min_similarity", 0.45))
     min_overlap = float(matching.get("min_time_overlap", 0.25))
@@ -138,13 +141,19 @@ async def run_eval(mode: str, dataset_path: Path, thresholds_path: Path) -> dict
     if wer > float(thresholds["max_wer"]):
         failures.append(f"WER {wer} > {thresholds['max_wer']}")
     if action_scores.f1 < float(thresholds["min_action_item_f1"]):
-        failures.append(
-            f"action_item F1 {action_scores.f1} < {thresholds['min_action_item_f1']}"
-        )
+        failures.append(f"action_item F1 {action_scores.f1} < {thresholds['min_action_item_f1']}")
     if decision_scores.f1 < float(thresholds["min_decision_f1"]):
         failures.append(f"decision F1 {decision_scores.f1} < {thresholds['min_decision_f1']}")
     if agreement < float(thresholds["min_judge_agreement"]):
         failures.append(f"judge agreement {agreement} < {thresholds['min_judge_agreement']}")
+
+    retrieval_path = _resolve_path(DEFAULT_RETRIEVAL_DATASET, "data/synthetic/retrieval.json")
+    retrieval_report, retrieval_failures = await run_retrieval_eval(
+        retrieval_path,
+        embedder,
+        thresholds,
+    )
+    failures.extend(retrieval_failures)
 
     return {
         "mode": mode,
@@ -173,6 +182,7 @@ async def run_eval(mode: str, dataset_path: Path, thresholds_path: Path) -> dict
             "kappa_reason": kappa.reason,
             "samples": len(judge_pairs),
         },
+        "retrieval": retrieval_report,
         "passed": len(failures) == 0,
         "failures": failures,
     }

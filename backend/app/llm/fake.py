@@ -8,6 +8,9 @@ from app.llm.interface import LLMCompletionRequest, LLMCompletionResponse
 _SEGMENT_LINE_RE = re.compile(
     r"\[seg=([^\s\]]+)\s+start=(\d+)\s+end=(\d+)\s+speaker=([^\]]+)\]\s*(.+)"
 )
+_CHUNK_LINE_RE = re.compile(
+    r"\[chunk=([^\s\]]+)\s+meeting=([^\s\]]+)\s+start=(\d+)\s+end=(\d+)\s+speaker=([^\]]+)\]\s*(.+)"
+)
 
 
 def _parse_segments(text: str) -> list[dict[str, Any]]:
@@ -141,6 +144,40 @@ def _fake_extract(request: LLMCompletionRequest) -> dict[str, Any]:
             "specificity": 0.85,
             "completeness": 0.8,
             "rationale": "Item matches cited quote with clear ownership and timestamps.",
+        }
+
+    if agent == "qa":
+        chunks: list[dict[str, Any]] = []
+        for match in _CHUNK_LINE_RE.finditer(joined):
+            chunks.append(
+                {
+                    "chunk_id": match.group(1),
+                    "meeting_id": match.group(2),
+                    "start_ms": int(match.group(3)),
+                    "end_ms": int(match.group(4)),
+                    "speaker": match.group(5).strip(),
+                    "text": match.group(6).strip(),
+                }
+            )
+        if not chunks:
+            return {
+                "answer": "Not found in your meetings.",
+                "insufficient_evidence": True,
+                "citations": [],
+            }
+        top = chunks[0]
+        return {
+            "answer": f"Based on your meetings: {top['text'][:240]}",
+            "insufficient_evidence": False,
+            "citations": [
+                {
+                    "meeting_id": top["meeting_id"],
+                    "chunk_id": top["chunk_id"],
+                    "start_ms": top["start_ms"],
+                    "end_ms": top["end_ms"],
+                    "speaker": None if top["speaker"] == "unknown" else top["speaker"],
+                }
+            ],
         }
 
     if agent == "injection_classifier":

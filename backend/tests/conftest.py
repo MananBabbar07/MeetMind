@@ -27,6 +27,9 @@ TEST_REDIS_URL = os.getenv(
 
 TRUNCATE_SQL = """
 TRUNCATE TABLE
+    qa_message_meetings,
+    qa_messages,
+    qa_sessions,
     llm_usage,
     human_labels,
     item_revisions,

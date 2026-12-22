@@ -38,6 +38,9 @@ class MeetingResponse(TimestampedModel):
     duration_seconds: int
     audio_size_bytes: int
     audio_storage_key: str | None
+    audio_purged: bool = False
+    audio_purged_at: datetime | None = None
+    transcript_purged: bool = False
     consent_recorded: bool
     scheduled_at: datetime | None
     started_at: datetime | None

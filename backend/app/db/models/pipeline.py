@@ -5,7 +5,7 @@ from typing import Any
 
 import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -274,6 +274,11 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        sa.Index(
+            "ix_embeddings_search_vector_gin",
+            "search_vector",
+            postgresql_using="gin",
+        ),
     )
 
     org_id: Mapped[uuid.UUID] = mapped_column(
@@ -298,6 +303,11 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     end_ms: Mapped[int] = mapped_column(sa.Integer, default=0, server_default="0", nullable=False)
     speaker_label: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS), nullable=False)
+    search_vector: Mapped[object] = mapped_column(
+        TSVECTOR,
+        sa.Computed("to_tsvector('english', content)", persisted=True),
+        nullable=True,
+    )
     model_name: Mapped[str] = mapped_column(sa.String(128), nullable=False)
 
 

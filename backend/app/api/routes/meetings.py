@@ -1,10 +1,12 @@
 import uuid
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Response, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_app_settings, get_client_ip, get_request_id
+from app.api.routes.pipeline import get_storage
 from app.authz.dependencies import (
     MeetingAccessContext,
     OrgAccessContext,
@@ -14,7 +16,9 @@ from app.authz.dependencies import (
 from app.authz.permissions import MeetingPermission, OrgPermission
 from app.cache.redis import get_redis
 from app.config import Settings
+from app.db.models.meeting import Meeting
 from app.db.session import get_db_session
+from app.errors import AppError
 from app.schemas.meeting import (
     MeetingCreateRequest,
     MeetingPermissionResponse,
@@ -23,6 +27,8 @@ from app.schemas.meeting import (
     MeetingUpdateRequest,
 )
 from app.services.meetings import MeetingService
+from app.services.retention import hard_delete_meeting
+from app.storage.interface import Storage
 
 router = APIRouter(prefix="/orgs/{org_id}/meetings", tags=["meetings"])
 
@@ -112,16 +118,28 @@ async def update_meeting(
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_meeting(
-    ctx: MeetingAccessContext = Depends(require_meeting_permission(MeetingPermission.DELETE)),
+    meeting_id: uuid.UUID,
+    ctx: OrgAccessContext = Depends(require_org_permission(OrgPermission.MEETING_ADMIN_ALL)),
     session: AsyncSession = Depends(get_db_session),
-    redis: Redis = Depends(get_redis),
-    settings: Settings = Depends(get_app_settings),
+    storage: Storage = Depends(get_storage),
     request_id: str | None = Depends(get_request_id),
     ip_address: str | None = Depends(get_client_ip),
 ) -> Response:
-    service = MeetingService(session, redis, settings)
-    await service.delete_meeting(
-        meeting=ctx.meeting,
+    meeting = (
+        await session.execute(
+            sa.select(Meeting).where(Meeting.id == meeting_id, Meeting.org_id == ctx.org_id)
+        )
+    ).scalar_one_or_none()
+    if meeting is None:
+        raise AppError(
+            code="MEETING_NOT_FOUND",
+            message="Meeting not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    await hard_delete_meeting(
+        session,
+        storage,
+        meeting=meeting,
         actor=ctx.user,
         request_id=request_id,
         ip_address=ip_address,

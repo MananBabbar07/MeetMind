@@ -74,3 +74,7 @@ class OrgPolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     retention_days: Mapped[int] = mapped_column(
         sa.Integer, default=365, server_default="365", nullable=False
     )
+    audio_retention_days: Mapped[int] = mapped_column(
+        sa.Integer, default=30, server_default="30", nullable=False
+    )
+    transcript_retention_days: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)

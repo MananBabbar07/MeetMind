@@ -50,6 +50,18 @@ class Settings(BaseSettings):
     pii_backend: Literal["regex", "presidio"] = "regex"
     normalizer_backend: Literal["wav", "ffmpeg"] = "wav"
 
+    retrieval_vector_top_k: int = 30
+    retrieval_fts_top_k: int = 30
+    retrieval_top_k: int = 8
+    retrieval_rrf_k: int = 60
+    retrieval_max_cosine_distance: float = 0.55
+
+    voice_backend: Literal["fake", "http"] = "fake"
+    voice_service_url: str = "http://voice:8080"
+    voice_service_token: str = "change-this-internal-voice-token"
+    voice_timeout_seconds: float = 30.0
+    tts_cache_ttl_seconds: int = 3600
+
     jwt_secret_key: str = Field(
         default="change-this-secret-key-to-a-long-random-value-at-least-32-chars",
         min_length=32,
@@ -61,6 +73,7 @@ class Settings(BaseSettings):
     default_org_max_meeting_minutes: int = 600
     default_org_max_storage_bytes: int = 10_737_418_240
     default_org_max_requests: int = 10_000
+    default_org_max_voice_seconds: int = 36_000
 
     invitation_expire_hours: int = 72
 

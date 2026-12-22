@@ -12,6 +12,7 @@ from app.pipeline.diarize import build_diarizer
 from app.pipeline.orchestrator import BatchPipelineOrchestrator, PipelineDependencies
 from app.pipeline.transcribe import build_transcriber
 from app.services.quotas import QuotaService
+from app.services.retention import purge_expired_audio
 from app.storage.factory import build_storage
 from app.worker.celery_app import celery_app
 
@@ -52,6 +53,24 @@ async def _flush_all() -> dict[str, int]:
 @celery_app.task(name="app.worker.tasks.flush_usage_counters")
 def flush_usage_counters() -> dict[str, int]:
     return asyncio.run(_flush_all())
+
+
+async def _purge_audio_async() -> dict[str, int]:
+    settings = get_settings()
+    storage = build_storage(settings)
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            result = await purge_expired_audio(session, storage)
+            await session.commit()
+            return result
+    finally:
+        await dispose_engine()
+
+
+@celery_app.task(name="app.worker.tasks.purge_expired_audio_task")
+def purge_expired_audio_task() -> dict[str, int]:
+    return asyncio.run(_purge_audio_async())
 
 
 async def _run_pipeline_async(

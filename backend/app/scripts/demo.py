@@ -86,6 +86,13 @@ async def run_demo() -> None:
         )
         emb.raise_for_status()
 
+        qa_resp = await client.post(
+            f"/api/v1/orgs/{org_id}/qa/ask",
+            headers=headers,
+            json={"question": "What did we decide about the pipeline?", "delivery": "text"},
+        )
+        qa_resp.raise_for_status()
+
         print(
             json.dumps(
                 {
@@ -99,6 +106,8 @@ async def run_demo() -> None:
                     "approved_count": bulk.json()["approved_count"],
                     "final_status": finalized.json()["status"],
                     "embeddings_stored": len(emb.json()),
+                    "qa_answer": qa_resp.json()["answer"],
+                    "qa_citations": qa_resp.json()["citations"],
                 },
                 indent=2,
             )

@@ -37,6 +37,7 @@ from app.db.models.policy import (
     OrgPolicy,
     PIIMode,
 )
+from app.db.models.qa import QADelivery, QAMessage, QAMessageMeeting, QAQuestionSource, QASession
 from app.db.models.quota import OrgQuota, OrgUsage
 from app.db.models.user import User
 
@@ -74,6 +75,11 @@ __all__ = [
     "PipelineJob",
     "PipelineJobStatus",
     "PipelineStageRun",
+    "QADelivery",
+    "QAMessage",
+    "QAMessageMeeting",
+    "QAQuestionSource",
+    "QASession",
     "ReviewVerdict",
     "StageStatus",
     "Transcript",

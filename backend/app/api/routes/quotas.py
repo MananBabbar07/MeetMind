@@ -49,6 +49,7 @@ async def update_quota(
         max_meeting_minutes=body.max_meeting_minutes,
         max_storage_bytes=body.max_storage_bytes,
         max_requests=body.max_requests,
+        max_voice_seconds=body.max_voice_seconds,
     )
     await audit.record(
         action="quota.updated",
@@ -82,9 +83,12 @@ async def get_usage(
         storage_bytes_limit=snapshot.storage_bytes_limit,
         requests_used_today=snapshot.requests_used_today,
         requests_limit=snapshot.requests_limit,
+        voice_seconds_used=snapshot.voice_seconds_used,
+        voice_seconds_limit=snapshot.voice_seconds_limit,
         pending_redis_meeting_minutes=snapshot.pending_redis_meeting_minutes,
         pending_redis_storage_bytes=snapshot.pending_redis_storage_bytes,
         pending_redis_requests=snapshot.pending_redis_requests,
+        pending_redis_voice_seconds=snapshot.pending_redis_voice_seconds,
     )
 
 
