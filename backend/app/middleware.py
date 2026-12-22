@@ -7,8 +7,10 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.logging import get_logger
+from app.observability.telemetry import current_trace_id
 
 REQUEST_ID_HEADER = "X-Request-ID"
+TRACE_ID_HEADER = "X-Trace-ID"
 logger = get_logger(__name__)
 
 
@@ -23,12 +25,16 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         request_id = cleaned or str(uuid.uuid4())
         request.state.request_id = request_id
 
+        trace_id = current_trace_id()
         structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(
-            request_id=request_id,
-            method=request.method,
-            path=request.url.path,
-        )
+        context_vars: dict[str, str] = {
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+        }
+        if trace_id is not None:
+            context_vars["trace_id"] = trace_id
+        structlog.contextvars.bind_contextvars(**context_vars)
 
         started = time.perf_counter()
         try:
@@ -40,6 +46,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
         response.headers[REQUEST_ID_HEADER] = request_id
+        if trace_id is not None:
+            response.headers[TRACE_ID_HEADER] = trace_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(self), display-capture=(self)"
+        )
         logger.info(
             "request_completed",
             status_code=response.status_code,

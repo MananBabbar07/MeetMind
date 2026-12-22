@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.logging import get_logger
+from app.observability.metrics import inc_error
 
 logger = get_logger(__name__)
 
@@ -48,6 +49,7 @@ def _request_id_from(request: Request) -> str | None:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+        inc_error(exc.code)
         return JSONResponse(
             status_code=exc.status_code,
             content=error_payload(
@@ -93,6 +95,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+        inc_error("INTERNAL_SERVER_ERROR")
         logger.exception("unhandled_exception", path=request.url.path, method=request.method)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -116,6 +116,16 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
+    otel_enabled: bool = False
+    otel_service_name: str = "meetmind-backend"
+    otel_exporter_endpoint: str = "http://otel-collector:4318/v1/traces"
+
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = 30
+    rate_limit_upload_per_minute: int = 20
+    rate_limit_qa_per_minute: int = 60
+    rate_limit_ws_per_minute: int = 30
+
     seed_org_name: str = "MeetMind Demo"
     seed_org_slug: str = "meetmind-demo"
     seed_default_password: str = "DemoPassword123!"

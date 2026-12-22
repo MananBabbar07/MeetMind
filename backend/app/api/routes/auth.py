@@ -24,6 +24,7 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.schemas.common import MessageResponse
+from app.security.rate_limit import enforce_rate_limit
 from app.security.tokens import TokenPayload
 from app.services.auth import AuthService
 
@@ -39,6 +40,13 @@ async def register(
     request_id: str | None = Depends(get_request_id),
     ip_address: str | None = Depends(get_client_ip),
 ) -> AuthResponse:
+    if settings.rate_limit_enabled:
+        await enforce_rate_limit(
+            redis,
+            bucket="auth",
+            identifier=ip_address or "unknown",
+            limit=settings.rate_limit_auth_per_minute,
+        )
     service = AuthService(session, redis, settings)
     user, tokens = await service.register(
         email=str(body.email),
@@ -59,6 +67,13 @@ async def login(
     request_id: str | None = Depends(get_request_id),
     ip_address: str | None = Depends(get_client_ip),
 ) -> AuthResponse:
+    if settings.rate_limit_enabled:
+        await enforce_rate_limit(
+            redis,
+            bucket="auth",
+            identifier=ip_address or "unknown",
+            limit=settings.rate_limit_auth_per_minute,
+        )
     service = AuthService(session, redis, settings)
     user, tokens = await service.login(
         email=str(body.email),

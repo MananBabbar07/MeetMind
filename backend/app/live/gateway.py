@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from contextlib import suppress
 from datetime import UTC, datetime
 
@@ -48,6 +49,11 @@ from app.live.state import LiveSessionState, LiveStateStore
 from app.live.transcriber import LiveTranscriber
 from app.live.transcript_store import LiveDraftStore
 from app.llm.factory import build_judge_llm_provider, build_llm_provider
+from app.observability.metrics import (
+    observe_caption_latency_ms,
+    set_active_live_sessions,
+    set_live_queue_depth,
+)
 from app.pipeline.orchestrator import PipelineDependencies
 from app.schemas.qa import QAAskRequest
 from app.security.token_store import TokenStore
@@ -109,6 +115,7 @@ class LiveGateway:
 
     async def handle(self) -> None:
         await self._ws.accept()
+        set_active_live_sessions(1)
         user: User | None = None
         meeting: Meeting | None = None
         membership: Membership | None = None
@@ -185,7 +192,10 @@ class LiveGateway:
             if len(pcm_buffer) > max_buf:
                 del pcm_buffer[:-max_buf]
             window_bytes = bytes(pcm_buffer)
+            t0 = time.perf_counter()
             result = await self._transcriber.transcribe_window(window_bytes, sample_rate=16000)
+            observe_caption_latency_ms((time.perf_counter() - t0) * 1000.0)
+            set_live_queue_depth(queue.qsize())
             update = finalizer.push(result)
             speaker = speaker_for_channel(frame.channel)
             chan = channel_name(frame.channel)
@@ -613,6 +623,7 @@ class LiveGateway:
         except WebSocketDisconnect:
             pass
         finally:
+            set_active_live_sessions(-1)
             if worker_task is not None and not worker_task.done():
                 worker_task.cancel()
                 with suppress(asyncio.CancelledError):

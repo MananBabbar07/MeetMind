@@ -62,6 +62,7 @@ from app.schemas.pipeline import (
     UploadUrlResponse,
     VerifiedItemResponse,
 )
+from app.security.rate_limit import enforce_rate_limit
 from app.services.audit import AuditService
 from app.services.consent import ConsentService
 from app.services.quotas import QuotaService
@@ -164,6 +165,13 @@ async def upload_audio(
     ip_address: str | None = Depends(get_client_ip),
 ) -> UploadAudioResponse:
     filename = file.filename or "audio.wav"
+    if settings.rate_limit_enabled:
+        await enforce_rate_limit(
+            redis,
+            bucket="upload",
+            identifier=f"{ctx.meeting.org_id}:{ctx.user.id}",
+            limit=settings.rate_limit_upload_per_minute,
+        )
     consent_service = ConsentService(session)
     await consent_service.ensure_consent(
         ctx.meeting.org_id,

@@ -41,6 +41,7 @@ from app.guardrails.pii import PIIRedactor, restore_placeholders
 from app.live.transcript_store import supersede_live_drafts
 from app.llm.interface import LLMCompletionResponse, LLMProvider
 from app.logging import get_logger
+from app.observability.metrics import add_llm_cost
 from app.pipeline.audio import AudioNormalizer
 from app.pipeline.diarize import (
     Diarizer,
@@ -132,6 +133,7 @@ class BatchPipelineOrchestrator:
                     latency_ms=resp.latency_ms,
                 )
             )
+            add_llm_cost(str(org_id), resp.cost_usd)
         await self._session.flush()
 
     async def _latest_batch_transcript(self, meeting_id: uuid.UUID) -> Transcript | None:

@@ -24,6 +24,7 @@ from app.schemas.qa import (
     QASessionDetailResponse,
     QASessionSummaryResponse,
 )
+from app.security.rate_limit import enforce_rate_limit
 from app.services.qa import QAService
 from app.storage.interface import Storage
 from app.voice.factory import build_voice_client
@@ -92,6 +93,13 @@ async def ask_text(
     request_id: str | None = Depends(get_request_id),
     ip_address: str | None = Depends(get_client_ip),
 ) -> QAMessageResponse:
+    if settings.rate_limit_enabled:
+        await enforce_rate_limit(
+            redis,
+            bucket="qa",
+            identifier=f"{ctx.org_id}:{ctx.user.id}",
+            limit=settings.rate_limit_qa_per_minute,
+        )
     service = _build_service(
         session, redis, settings, embedder, llm_provider, storage, voice_client
     )
