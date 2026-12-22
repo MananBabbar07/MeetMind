@@ -88,3 +88,16 @@ Base path for domain routes: `/api/v1`
 | `POST` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}/items/bulk-approve` | `meeting:edit` | Bulk approve draft non-finalized items (`200`) |
 | `POST` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}/finalize` | `meeting:edit` | Finalize meeting, lock items, generate pgvector embeddings (`200`) |
 | `GET` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}/embeddings` | `meeting:view` | Stored embedding chunk metadata (`200`) |
+
+
+## Phase 3 Q&A, Voice & Hard Delete
+
+| Method | Path | Permission | Description |
+| --- | --- | --- | --- |
+| `DELETE` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}` | `meeting:admin_all` (owner/admin only) | Hard-deletes audio objects, transcript, segments, items, revisions, `pii_mappings`, embeddings, and citing `qa_messages`; retains content-free `audit_log` entry (`204`) |
+| `POST` | `/api/v1/orgs/{org_id}/qa/ask` | `org:read` | Hybrid RAG text question (`delivery`: `text`\|`speech`, optional filters `meeting_ids`, `date_from`, `date_to`, `speaker`, `include_drafts`) (`200`) |
+| `POST` | `/api/v1/orgs/{org_id}/qa/ask/voice` | `org:read` | Multipart voice question (STT via `VoiceClient` -> RAG -> LLM -> optional Piper TTS cache URL) (`200`) |
+| `GET` | `/api/v1/orgs/{org_id}/qa/tts/{cache_id}` | `org:read` | Stream cached TTS WAV output scoped to org (`200`) |
+| `GET` | `/api/v1/orgs/{org_id}/qa/sessions` | `org:read` | List caller's Q&A sessions (`200`) |
+| `GET` | `/api/v1/orgs/{org_id}/qa/sessions/{session_id}` | `org:read` | Read Q&A session with messages & citations (`200`) |
+| `DELETE` | `/api/v1/orgs/{org_id}/qa/sessions/{session_id}` | `org:read` | Delete caller's Q&A session (`204`) |

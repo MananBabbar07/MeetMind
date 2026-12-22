@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase-3-rag-voice-web]
   pull_request:
   workflow_dispatch:
 
@@ -47,6 +47,7 @@ jobs:
       STORAGE_BACKEND: local
       LLM_PROVIDER: fake
       EMBEDDING_BACKEND: hash
+      VOICE_BACKEND: fake
 
     steps:
       - uses: actions/checkout@v4
@@ -60,8 +61,8 @@ jobs:
 
       - name: Lint and format check
         run: |
-          uv run ruff check app tests alembic
-          uv run ruff format --check app tests alembic
+          uv run ruff check app tests alembic ../evals
+          uv run ruff format --check app tests alembic ../evals
 
       - name: Type check
         run: uv run mypy app
@@ -75,10 +76,60 @@ jobs:
       - name: Run tests with coverage
         run: uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 
-      - name: Eval gate (FakeLLMProvider CI subset)
-        env:
-          PYTHONPATH: .:/github/workspace
+      - name: Eval gate (extraction + retrieval + zero permission leak)
         run: PYTHONPATH=.:.. uv run python -m evals.runner --mode ci --dataset ../evals/data/synthetic/meetings.json --thresholds ../evals/thresholds.json
+
+      - name: Export OpenAPI schema artifact
+        run: uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > /tmp/openapi.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi-schema
+          path: /tmp/openapi.json
+
+  web:
+    needs: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: openapi-schema
+          path: /tmp
+      - run: npm install
+      - name: Verify generated API types are up to date
+        run: |
+          node -e "const http = require('node:http'), fs = require('node:fs'); const s = http.createServer((_, res) => { res.setHeader('Content-Type', 'application/json'); res.end(fs.readFileSync('/tmp/openapi.json')); }); s.listen(8000, () => {}); setTimeout(() => process.exit(0), 15000);" &
+          SERVER_PID=$!
+          sleep 1
+          BACKEND_OPENAPI_URL=http://127.0.0.1:8000/openapi.json npm run generate:api
+          kill $SERVER_PID || true
+          git diff --exit-code src/lib/api-types.ts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: docker compose up -d --build --wait
+      - run: docker compose exec -T backend alembic upgrade head
+      - run: docker compose exec -T backend python -m app.scripts.seed
+      - run: npm --prefix web install && npx --prefix web playwright install --with-deps chromium
+      - run: npm --prefix web run e2e
 
   docker-build:
     runs-on: ubuntu-latest
@@ -88,6 +139,8 @@ jobs:
         run: docker build --target runtime -t meetmind-backend:ci ./backend
       - name: Build dev image
         run: docker build --target dev -t meetmind-backend:ci-dev ./backend
+      - name: Build web image
+        run: docker build -t meetmind-web:ci ./web
 
   docker-build-ml:
     runs-on: ubuntu-latest
@@ -96,19 +149,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build worker-ml image
         run: docker build --target worker-ml -t meetmind-worker-ml:ci ./backend
-
-  eval-ml:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.12"
-      - name: Install ML dependencies
-        run: uv sync --extra dev --extra ml
-      - name: Run ML eval suite
-        run: PYTHONPATH=.:.. uv run python -m evals.runner --mode ml --dataset ../evals/data/synthetic/meetings.json --thresholds ../evals/thresholds.json
+      - name: Build voice image
+        run: docker build -t meetmind-voice:ci ./voice

@@ -41,13 +41,15 @@
 
 ## Phase 3: Permission-Aware RAG, Voice Q&A, Web App Core
 
-- [ ] Permission-aware hybrid/vector retrieval over `embeddings` filtered by org membership & `meeting_permissions`
-- [ ] Grounded answer generator enforcing timestamp citation links back to `transcript_segments`
-- [ ] Voice Q&A endpoint: Whisper STT -> retrieval -> LLM answer -> Piper TTS audio response
-- [ ] Text-only Q&A mode for live meetings
-- [ ] Web frontend (`web/`): auth, org management, meeting list/upload, transcript & verified items review UI, Q&A interface
-- [ ] Recording consent UI components and policy settings page
-- [ ] Retrieval & citation evaluation harness in `evals/`
+- [x] Retention & hard deletion: `audio_retention_days`/`transcript_retention_days`, hourly Celery purge job, owner/admin hard `DELETE /meetings/{id}` cascading storage + DB + Q&A references
+- [x] Migration `0003_phase3_retention_rag_qa` (`search_vector` GIN, `qa_sessions`, `qa_messages`, `qa_message_meetings`, voice quotas)
+- [x] Permission-aware hybrid retrieval over `embeddings` filtered solely in `app/retrieval/query_builder.py` (pgvector + FTS RRF fusion, `Reranker` Protocol)
+- [x] Grounded answer generator (PII policy, `<untrusted_transcript>`, citation reject+retry, insufficient-evidence fallback, action-item/decision queries)
+- [x] Internal `voice` microservice (`faster-whisper` + `Piper`, `ml` profile) + `VoiceClient` Protocol + `text`/`speech` delivery + TTS caching
+- [x] Text-only Q&A mode (`delivery=text`) for live meetings
+- [x] Web frontend (`web/`): Next.js 15 BFF auth, OpenAPI codegen, org/member/invite management, meeting list/upload, transcript & verified items review UI, Ask page (text + mic + citations), admin pages (audit, policies, quotas, kappa), light/dark theme
+- [x] Recording consent UI component (`RecordingConsentNotice`) and policy settings page
+- [x] Retrieval & citation evaluation harness in `evals/` (`permission_leak_rate == 0.0` hard CI gate), extended `demo.py`, `Makefile`, CI, docs, and `ADR-0030`..`ADR-0035`
 
 ---
 

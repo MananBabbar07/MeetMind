@@ -130,3 +130,22 @@ flowchart LR
 - DB `1`: Isolated integration test Redis (`TEST_REDIS_URL`)
 - DB `2`: Celery broker (`default` and `ml` queues)
 - DB `3`: Celery result backend
+
+
+## Phase 3 RAG & Voice Q&A Architecture
+
+```mermaid
+flowchart TB
+    Browser["Next.js Web App (:3000)"] -->|BFF /api/auth + /api/backend| API["FastAPI Backend (:8000)"]
+    API -->|POST /qa/ask/voice| Voice["Voice Service (profile=ml, X-Internal-Token)"]
+    Voice -->|faster-whisper STT| API
+    API --> Query["SQL Permission Filter (query_builder.py)"]
+    Query --> Vec["pgvector Cosine Top 30"]
+    Query --> FTS["tsvector GIN Top 30"]
+    Vec --> RRF["RRF Fusion -> NoOpReranker -> Top 8"]
+    FTS --> RRF
+    RRF --> PII["PIIRedactor + untrusted_transcript"]
+    PII --> LLM["LLMProvider (structured citations)"]
+    LLM -->|delivery=speech| TTS["Voice Service (Piper TTS) -> Storage TTL cache"]
+    LLM --> DB[("qa_sessions / qa_messages / qa_message_meetings")]
+```

@@ -69,3 +69,23 @@ Meeting grants (`owner`, `editor`, `viewer`) layer on top of org roles. Org `own
 | Audit tampering | PostgreSQL trigger `trg_audit_log_append_only` rejects `UPDATE` and `DELETE` |
 | Refresh replay | Single-use rotation + atomic Lua family revocation |
 | Non-local invite token leak | Raw `invite_token` suppressed unless `ENVIRONMENT=local` |
+
+
+## Phase 3 Retention, Retrieval Leakage, and Voice Data Handling
+
+### Retention & Consent
+- `org_policies.audio_retention_days` defaults to `30` (`0` = purge right after processing completes); `transcript_retention_days` defaults to `null` (keep).
+- Hourly Celery beat task (`purge_expired_audio_task`) deletes expired original + normalized audio from `Storage`, nulls storage keys, sets `audio_purged=true`, and logs `meeting.audio_purged`.
+- `DELETE /meetings/{id}` (owner/admin only) hard-deletes audio objects, database rows, `pii_mappings`, `embeddings`, and any `qa_messages` citing the meeting; only a content-free `audit_log` entry (`meeting_id`, actor, timestamp) remains.
+- UI displays reusable `RecordingConsentNotice` prior to audio upload; uploads enforce participant consent acknowledgment.
+
+### Retrieval Permission Model & Leakage Threat Model
+- Every RAG query passes through `app/retrieval/query_builder.py`, which applies org scoping, role/grant checks, finalized vs `editor+` draft gating, `is_quarantined=false`, and `transcript_purged=false` **in SQL before ranking**.
+- Explicit `meeting_ids` supplied by an attacker are intersected (ANDed) with permission predicates, never overriding them.
+- `evals/runner.py` enforces `permission_leak_rate == 0.0` as a hard CI failure gate.
+- Retrieved chunk text is redacted under `org_policies` before LLM calls and de-redacted in API responses only when the caller holds `owner`/`admin` or meeting `owner`/`editor` rights on all cited meetings.
+
+### Voice Data Handling
+- Internal `voice` service accepts requests only with matching `X-Internal-Token` (`VOICE_SERVICE_TOKEN`).
+- Spoken question audio is processed in memory and **never stored** by default.
+- Synthesized TTS answers are cached briefly under `tts_cache/{org_id}/{hash}.wav` and gated behind org membership checks.

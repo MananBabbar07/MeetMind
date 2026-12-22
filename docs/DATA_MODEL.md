@@ -253,3 +253,13 @@ Phase 2 activates the batch pipeline tables and adds persistence for observabili
 - `item_revisions`: immutable edit history (`previous_payload`, `new_payload`, `revision`, `edited_by`, `reason`) keeping finalized outputs auditable.
 - `human_labels`: records binary judge verdict vs human approve/reject verdict for org- and agent-scoped Cohen's kappa computation.
 - `llm_usage`: per-call telemetry (`agent_name`, `provider`, `model`, `prompt_version`, `prompt_tokens`, `completion_tokens`, `cost_usd`, `latency_ms`).
+
+
+## Migration `0003_phase3_retention_rag_qa` Rationale
+
+- `org_policies.audio_retention_days` (default `30`, `0` = purge after processing) & `transcript_retention_days` (default `null` = keep): configurable retention windows per tenant.
+- `meetings.audio_purged`/`audio_purged_at` & `transcript_purged`/`transcript_purged_at`: explicit lifecycle flags so purging audio never hides transcripts unless transcript retention runs.
+- `org_quotas.max_voice_seconds` & `org_usage.voice_seconds_used`: meter spoken voice Q&A usage alongside requests, minutes, and storage.
+- `embeddings.search_vector`: PostgreSQL stored generated `tsvector` (`to_tsvector('english', content)`) with GIN index `ix_embeddings_search_vector_gin`, always synchronized automatically with `content`.
+- `qa_sessions` & `qa_messages`: persist conversation history, question source (`text`/`voice`), delivery (`text`/`speech`), citations, retrieval debug scores, `llm_usage_id`, latency, and optional TTS cache key.
+- `qa_message_meetings`: join table tracking which meetings each answer cited so `DELETE /meetings/{id}` cleanly deletes every answer referencing a deleted meeting.

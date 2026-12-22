@@ -92,3 +92,16 @@ Drop real labeled meetings under `evals/data/<dataset_name>/meetings.json` follo
 ```
 
 The runner exits with code `1` if any threshold is violated.
+
+
+## Phase 3 Retrieval & Permission-Leakage Evals
+
+Dataset: `evals/data/synthetic/retrieval.json` (multi-meeting, multi-org corpus with private, draft, quarantined, and adversarial permission-negative queries).
+
+| Metric | Threshold (`evals/thresholds.json`) | CI Gate |
+| --- | --- | --- |
+| `recall_at_k` (`k=8`) | `>= 0.8` | Hard fail |
+| `mrr` | `>= 0.75` | Hard fail |
+| `citation_validity_rate` | `== 1.0` | Hard fail |
+| `answer_faithfulness` | `>= 0.7` | Hard fail |
+| `permission_leak_rate` | `== 0.0` | Hard fail (zero tolerance) |
