@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: meetmind
+          POSTGRES_PASSWORD: meetmind
+          POSTGRES_DB: meetmind_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meetmind -d meetmind_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://meetmind:meetmind@localhost:5432/meetmind_test
+      TEST_DATABASE_URL: postgresql+asyncpg://meetmind:meetmind@localhost:5432/meetmind_test
+      REDIS_URL: redis://localhost:6379/0
+      TEST_REDIS_URL: redis://localhost:6379/1
+      CELERY_BROKER_URL: redis://localhost:6379/2
+      CELERY_RESULT_BACKEND: redis://localhost:6379/3
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Lint and format check
+        run: |
+          uv run ruff check app tests alembic
+          uv run ruff format --check app tests alembic
+
+      - name: Type check
+        run: uv run mypy app
+
+      - name: Migration upgrade and downgrade check
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Run tests with coverage
+        run: uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=85
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build runtime image
+        run: docker build --target runtime -t meetmind-backend:ci ./backend
+      - name: Build dev image
+        run: docker build --target dev -t meetmind-backend:ci-dev ./backend
