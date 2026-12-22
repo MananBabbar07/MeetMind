@@ -89,3 +89,23 @@ Meeting grants (`owner`, `editor`, `viewer`) layer on top of org roles. Org `own
 - Internal `voice` service accepts requests only with matching `X-Internal-Token` (`VOICE_SERVICE_TOKEN`).
 - Spoken question audio is processed in memory and **never stored** by default.
 - Synthesized TTS answers are cached briefly under `tts_cache/{org_id}/{hash}.wav` and gated behind org membership checks.
+
+
+## Phase 4 Security Hardening & Live Audio Data Flow
+
+```mermaid
+flowchart LR
+    Mic["Mic ('You') + Tab ('Others')"] -->|WSS + first-msg JWT| GW["FastAPI Live Gateway"]
+    GW -->|Consent check| DB["PostgreSQL (consent_records + AES-256-GCM pii_mappings)"]
+    GW -->|X-Internal-Token| Voice["Voice Service (in-memory window ASR)"]
+    GW -->|Chunked PCM16| S3["MinIO / S3 (encrypted at host layer)"]
+    GW -->|Redacted text only| LLM["LLMProvider (advisory candidates)"]
+```
+
+- **PII Envelope Encryption (`ADR-0036`):** `pii_mappings` uses per-row AES-256-GCM DEK wrapped by KEK (`EnvKeyProvider`); plaintext `original_value` dropped in migration `0004`.
+- **Invitation Tokens & Email (`ADR-0037`):** Raw `invite_token` suppressed outside `ENVIRONMENT=test`; sent via `EmailSender` (`smtp` in prod, metadata-only `console` locally).
+- **Consent Enforcement (`consent_records`):** Explicit auditable row (`user_id`, `acknowledged_at`, `notice_version`, `source`) enforced before both upload and live start.
+- **Rate Limiting (`ADR-0044`):** Atomic Redis Lua counters guard `auth`, `upload`, and `qa` (`429 RATE_LIMIT_EXCEEDED`).
+- **Headers & CSP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS (Caddy), and CSP (`web/next.config.mjs`).
+- **CI Scanners:** `gitleaks`, `npm audit`, `pip-audit`, and `trivy` integrated in `.github/workflows/ci.yml`.
+- **Deletion & Incident Runbook:** See [docs/RUNBOOK.md](RUNBOOK.md).

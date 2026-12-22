@@ -11,5 +11,11 @@
   "matching": {
     "min_similarity": 0.45,
     "min_time_overlap": 0.25
+  },
+  "live": {
+    "max_caption_latency_p95_ms": 4000.0,
+    "max_live_vs_batch_wer_delta": 0.25,
+    "min_live_item_precision": 0.7,
+    "min_resume_correctness_rate": 1.0
   }
 }

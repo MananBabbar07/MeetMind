@@ -1,6 +1,6 @@
 COMPOSE := docker compose
 
-.PHONY: up up-ml down logs migrate downgrade seed test lint typecheck format build eval demo web-dev web-test e2e
+.PHONY: up up-ml up-obs down logs migrate downgrade seed test lint typecheck format build eval demo web-dev web-test e2e loadtest deploy-check
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -40,6 +40,15 @@ web-test:
 
 e2e:
 	cd web && npx playwright test
+
+up-obs:
+	$(COMPOSE) --profile obs up -d --build --wait
+
+loadtest:
+	k6 run loadtest/live_k6.js
+
+deploy-check:
+	PROD_ENV_FILE=.env.prod.example $(COMPOSE) -f docker-compose.prod.yml --env-file .env.prod.example config -q
 
 lint:
 	$(COMPOSE) exec -T backend ruff check app tests alembic /evals

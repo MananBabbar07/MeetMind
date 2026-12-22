@@ -55,12 +55,13 @@
 
 ## Phase 4: Live WebSocket Pipeline, Observability, Evals in CI, Load Testing, Deploy
 
-- [ ] WebSocket gateway receiving 16 kHz PCM audio with reconnection and resumable state in Redis
-- [ ] Visible recording indicator and mandatory consent gate prior to stream start
-- [ ] Silero VAD segmentation + `faster-whisper` (`tiny`/`base`/`small`) rolling window (2-4 s caption target)
-- [ ] Live mic-vs-others / generic speaker labeling (upgraded post-meeting by Phase 2 diarization)
-- [ ] Periodic (60-90 s) live extraction invoking the same guardrails, agents, and judge; only above-threshold items shown live
-- [ ] Live-to-batch handoff triggering full Phase 2 post-meeting pipeline on meeting end
-- [ ] OpenTelemetry tracing + Langfuse integration (per-agent latency, token cost, judge score)
-- [ ] CI eval gate failing builds if WER, precision/recall, or judge Cohen's kappa regress
-- [ ] Load testing (concurrent WebSocket streams + batch jobs), horizontal scaling docs, production deploy manifests
+- [x] M0: Patched `next@15.5.31` (CVE-2025-66478), AES-256-GCM envelope encryption for `pii_mappings`, `EmailSender` Protocol (`SMTP`/`console`/`fake`), `consent_records` table + upload/live enforcement, migration `0004`
+- [x] M1: WebSocket gateway (`WS /api/v1/live/ws`), first-message auth + in-band refresh, Redis resumable state (TTL `600s`), bounded queue + `degraded` backpressure, concurrency & quota limits, chunked PCM persistence, `voice` `/live/transcribe-window`, `StablePrefixFinalizer`
+- [x] M2: Live agent cycle reusing batch guardrails/agents/judge (advisory-only candidates + dedup), text-only live Q&A, stop-to-batch WAV handoff superseding `live_draft`
+- [x] M3: `/live` page (`getDisplayMedia` + mic + `AudioWorklet`), framework-free `web/src/lib/live-client`, Vitest unit tests, Playwright `live.spec.ts`
+- [x] M4: Optional OpenTelemetry SDK, `infra/otel/collector-config.yaml`, Langfuse profile docs, Prometheus `/metrics`, request-ID/trace-ID correlation
+- [x] M5: Live eval metrics (`evals/live_eval.py`) integrated into `evals/runner.py` and `evals/thresholds.json`
+- [x] M6: `loadtest/live_k6.js` + measured 10-session concurrent live WS benchmark (`docs/LOAD_TEST.md`)
+- [x] M7: Redis Lua rate limiting, security headers & CSP (`middleware.py`, `next.config.mjs`, `Caddyfile`), CI security scan job (`gitleaks`, `npm audit`, `pip-audit`, `trivy`)
+- [x] M8: `docker-compose.prod.yml`, `Caddyfile`, `.env.prod.example`, tested `pg_dump`/restore scripts, `DEPLOY.md`, `RUNBOOK.md`
+- [x] M9: Portfolio `README.md`, `docs/RESUME.md` (measured metrics only), `docs/HANDOFF_PHASE_4.md`, ADRs `0036`–`0044`

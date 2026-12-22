@@ -105,3 +105,14 @@ Dataset: `evals/data/synthetic/retrieval.json` (multi-meeting, multi-org corpus 
 | `citation_validity_rate` | `== 1.0` | Hard fail |
 | `answer_faithfulness` | `>= 0.7` | Hard fail |
 | `permission_leak_rate` | `== 0.0` | Hard fail (zero tolerance) |
+
+
+## Phase 4 Live Evaluation Metrics
+
+Implemented in `evals/live_eval.py` and gated in `evals/runner.py` / `evals/thresholds.json`.
+
+- **Dataset note:** No real labeled meetings are currently stored under `evals/data/`; CI runs synthetic transcripts with `FakeLiveTranscriber` and states this plainly.
+- `caption_latency_p95_ms <= 4000.0` (measured CI: `0.13 ms` with `FakeLiveTranscriber`)
+- `live_vs_batch_wer_delta <= 0.25` (measured CI: `0.0`)
+- `live_item_precision >= 0.7` (measured CI: `1.0`)
+- `resume_correctness_rate == 1.0` (measured CI: `1.0`)

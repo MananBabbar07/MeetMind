@@ -93,3 +93,29 @@ Chronological log of steps executed during Phase 1.
   - `web`: `prettier --check` clean, `eslint` clean, `tsc --noEmit` clean, `vitest run` `2 passed (2)` / `4 passed (4)`, `next build` 15/15 pages compiled, TypeScript regex audit 0 hits (comments/`any`/`@ts-ignore`).
   - Playwright e2e (`npm run e2e`): `1 passed (4.7s)` (login -> upload WAV with consent -> `awaiting_approval` -> bulk approve -> finalize & embed -> ask text question -> click timestamp citation -> delete meeting -> removed from list).
 - **Files touched:** `.gitignore`, `.env.example`, `docker-compose.yml`, `Makefile`, `.github/workflows/ci.yml`, `README.md`, `docs/**`, `backend/**`, `voice/**`, `evals/**`, `web/**`.
+
+## Entry 010 — Phase 4 complete: hardening, live WS pipeline, /live web UI, observability, evals, load test, deploy
+- **What:** Executed milestones M0–M9 on branch `phase-4-live-deploy` (branched from `phase-3-rag-voice-web` at `92a0ed9` since `main` had not merged Phase 3 and instructions prohibited touching `main`; nothing pushed):
+  - **M0:** Upgraded `next` & `eslint-config-next` to `15.5.31` (resolving CVE-2025-66478); added AES-256-GCM envelope encryption (`app/security/encryption.py`, `KeyProvider`/`EnvKeyProvider`) for `pii_mappings` dropping plaintext `original_value` (migration `0004_phase4_hardening_and_live`, clearing pre-0004 rows); added `EmailSender` Protocol (`console`, `smtp`, `fake`) suppressing raw `invite_token` outside `test`; added `consent_records` table and enforcement on upload and live start.
+  - **M1–M2:** Added `WS /api/v1/live/ws` (`app/live/*`: first-message auth, in-band refresh, monotonic binary `[4B seq BE][1B channel][PCM16]`, Redis resumable state TTL `600s`, bounded queue with `degraded` backpressure, concurrency & quota checks, chunked PCM persistence, `StablePrefixFinalizer`, `live_draft` transcript superseded by batch, `asyncio.Lock` guarding shared `AsyncSession`); added `POST /live/transcribe-window` in `voice/app.py`; live agent cycles reusing existing guardrails/agents/judge (advisory-only candidates + dedup); text-only live Q&A; stop-to-batch WAV handoff.
+  - **M3:** Built `/live` page + framework-free `web/src/lib/live-client/*` + `public/pcm-worklet.js` + Vitest + Playwright `live.spec.ts` (with `getDisplayMedia` stub).
+  - **M4:** Added optional OTel SDK (`app/observability/telemetry.py`), Prometheus `/metrics` (`app/observability/metrics.py`), `infra/otel/collector-config.yaml`, `request_id`/`trace_id` correlation, and `docs/OBSERVABILITY.md`.
+  - **M5:** Added `evals/live_eval.py` integrated into `evals/runner.py` and `evals/thresholds.json`.
+  - **M6:** Added `loadtest/live_k6.js` and measured 10-session concurrent live WS load test in `docs/LOAD_TEST.md` (Python `websockets` driver since `k6` is absent locally).
+  - **M7:** Added Redis Lua rate limiting (`app/security/rate_limit.py`), API/web/Caddy security headers + CSP, CI security scan job (`gitleaks`, `npm audit`, `pip-audit`, `trivy`).
+  - **M8–M9:** Added `docker-compose.prod.yml`, `infra/caddy/Caddyfile`, `.env.prod.example`, `infra/scripts/{backup,restore}.sh`, `Makefile` (`up-obs`, `loadtest`, `deploy-check`), `DEPLOY.md`, `RUNBOOK.md`, `RESUME.md`, `HANDOFF_PHASE_4.md`, ADRs `0036`–`0044`, and updated `README.md` + core docs.
+- **Why:** Complete MeetMind Phase 4 with honest measured metrics, zero extensions, and production-ready hardening.
+- **Alternatives rejected:** Keeping plaintext `pii_mappings.original_value`; query-string JWTs on WebSocket; Kubernetes for single-VM beta scale; running Whisper inside FastAPI workers; persisting live advisory items as approved batch rows.
+- **Result:** Real verified outputs:
+  - `alembic 0003 -> 0004 -> 0003 -> 0004`: passed cleanly (pre-0004 rows cleared so decryption never sees empty nonces).
+  - `docker compose ps`: `backend`, `minio`, `postgres`, `redis`, `web` (`next@15.5.31`, 16/16 pages), `worker` all healthy.
+  - `pytest --cov=app --cov-fail-under=85`: `73 passed in 60.78s`, `TOTAL 5746 stmts, 573 miss, 90.03%` coverage.
+  - `mypy app`: `Success: no issues found in 141 source files`.
+  - `ruff check` & `ruff format --check app tests alembic /evals`: `All checks passed!`, `177 files already formatted`.
+  - Python comment/docstring/pragma audit (177 files + `voice/app.py`): `COMMENTS: 0 DOCSTRINGS: 0 PRAGMAS: 0`.
+  - `evals.runner --mode ci`: `passed: true`, `wer=0.0`, `action_items F1=1.0 (2/2)`, `decisions F1=1.0 (2/2)`, `judge agreement=1.0`, `retrieval: recall_at_k=1.0, mrr=1.0, citation_validity_rate=1.0, answer_faithfulness=0.9, permission_leak_rate=0.0`, `live: caption_latency_p50_ms=0.08, caption_latency_p95_ms=0.13, live_vs_batch_wer_delta=0.0, live_item_precision=1.0, resume_correctness_rate=1.0`.
+  - `web`: `prettier --check`, `eslint`, `tsc --noEmit` clean; `vitest run` `4 files / 9 tests passed`; TS regex audit 0 hits; Playwright e2e **`2 passed (4.9s)`** (`live.spec.ts` `2.4s`, `meetmind.spec.ts` `3.9s`).
+  - Load test (`10` concurrent WS sessions, `FakeLiveTranscriber`, 20-CPU Docker VM): `total_time_s=2.37`, `captions=20`, `errors=0`, `latency_p50_ms=95.54`, `latency_p95_ms=1081.74`, `latency_p99_ms=1081.74`; `backend` `CPU=47.06%, MEM=375.6MiB`.
+  - `docker-compose.prod.yml` validation: `PROD_CONFIG_EXIT=0`.
+  - Backup & restore test: `47K` gzipped `pg_dump` restored cleanly into `meetmind_restore_test` (`SELECT count(*) FROM users;` = `4`).
+- **Files touched:** `.github/workflows/ci.yml`, `.env.prod.example`, `Makefile`, `README.md`, `docker-compose.prod.yml`, `infra/**`, `loadtest/**`, `evals/**`, `voice/app.py`, `backend/**`, `web/**`, `docs/**`.

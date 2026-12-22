@@ -101,3 +101,13 @@ Base path for domain routes: `/api/v1`
 | `GET` | `/api/v1/orgs/{org_id}/qa/sessions` | `org:read` | List caller's Q&A sessions (`200`) |
 | `GET` | `/api/v1/orgs/{org_id}/qa/sessions/{session_id}` | `org:read` | Read Q&A session with messages & citations (`200`) |
 | `DELETE` | `/api/v1/orgs/{org_id}/qa/sessions/{session_id}` | `org:read` | Delete caller's Q&A session (`204`) |
+
+
+## Phase 4 Live, Consent & Metrics Endpoints
+
+| Method | Path | Auth / Permission | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}/consent` | `meeting:edit` | Record `consent_records` row (`upload` or `live`) (`201`) |
+| `GET` | `/api/v1/orgs/{org_id}/meetings/{meeting_id}/consent` | `meeting:view` | List consent acknowledgments (`200`) |
+| `WS` | `/api/v1/live/ws` | First-message JWT + `meeting:edit` | Versioned live audio streaming, captions, advisory candidates, text Q&A, stop handoff (see `docs/LIVE_PROTOCOL.md`) |
+| `GET` | `/metrics` | None | Prometheus exposition metrics (`meetmind_live_sessions_active`, caption latency histogram, queue depth, errors, LLM cost per org) |

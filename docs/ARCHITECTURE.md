@@ -149,3 +149,17 @@ flowchart TB
     LLM -->|delivery=speech| TTS["Voice Service (Piper TTS) -> Storage TTL cache"]
     LLM --> DB[("qa_sessions / qa_messages / qa_message_meetings")]
 ```
+
+
+## Phase 4 Live Pipeline Architecture
+
+```mermaid
+flowchart LR
+    Browser["/live (getDisplayMedia + Mic + AudioWorklet)"] -->|WS binary PCM16| GW["FastAPI LiveGateway"]
+    GW --> Redis["Redis State (TTL 600s) + Concurrency Slots"]
+    GW --> Voice["voice /live/transcribe-window (base int8 + VAD)"]
+    GW --> Draft["Transcript (kind=live, is_superseded)"]
+    GW --> LiveAgents["Existing guardrails + agents + judge (advisory only)"]
+    GW -->|stop| WAV["Assemble WAV -> Storage"]
+    WAV --> Batch["Phase 2 Batch Pipeline (supersedes live_draft)"]
+```

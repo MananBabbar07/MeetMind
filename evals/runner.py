@@ -14,6 +14,7 @@ from app.embeddings.interface import Embedder
 from app.embeddings.sentence_transformer import SentenceTransformerEmbedder
 from app.llm.fake import FakeLLMProvider
 from evals.dataset import load_dataset
+from evals.live_eval import evaluate_live
 from evals.metrics import (
     ExpectedEvalItem,
     PredictedEvalItem,
@@ -155,6 +156,34 @@ async def run_eval(mode: str, dataset_path: Path, thresholds_path: Path) -> dict
     )
     failures.extend(retrieval_failures)
 
+    live_report = await evaluate_live(dataset_path)
+    live_limits = thresholds.get("live", {})
+    if live_limits:
+        if live_report["caption_latency_p95_ms"] > float(live_limits["max_caption_latency_p95_ms"]):
+            failures.append(
+                f"live caption p95 {live_report['caption_latency_p95_ms']}ms > "
+                f"{live_limits['max_caption_latency_p95_ms']}ms"
+            )
+        if live_report["live_vs_batch_wer_delta"] > float(
+            live_limits["max_live_vs_batch_wer_delta"]
+        ):
+            failures.append(
+                f"live vs batch WER delta {live_report['live_vs_batch_wer_delta']} > "
+                f"{live_limits['max_live_vs_batch_wer_delta']}"
+            )
+        if live_report["live_item_precision"] < float(live_limits["min_live_item_precision"]):
+            failures.append(
+                f"live item precision {live_report['live_item_precision']} < "
+                f"{live_limits['min_live_item_precision']}"
+            )
+        if live_report["resume_correctness_rate"] < float(
+            live_limits["min_resume_correctness_rate"]
+        ):
+            failures.append(
+                f"live resume rate {live_report['resume_correctness_rate']} < "
+                f"{live_limits['min_resume_correctness_rate']}"
+            )
+
     return {
         "mode": mode,
         "dataset_version": dataset.version,
@@ -183,6 +212,7 @@ async def run_eval(mode: str, dataset_path: Path, thresholds_path: Path) -> dict
             "samples": len(judge_pairs),
         },
         "retrieval": retrieval_report,
+        "live": live_report,
         "passed": len(failures) == 0,
         "failures": failures,
     }

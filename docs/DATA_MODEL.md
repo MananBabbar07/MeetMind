@@ -263,3 +263,11 @@ Phase 2 activates the batch pipeline tables and adds persistence for observabili
 - `embeddings.search_vector`: PostgreSQL stored generated `tsvector` (`to_tsvector('english', content)`) with GIN index `ix_embeddings_search_vector_gin`, always synchronized automatically with `content`.
 - `qa_sessions` & `qa_messages`: persist conversation history, question source (`text`/`voice`), delivery (`text`/`speech`), citations, retrieval debug scores, `llm_usage_id`, latency, and optional TTS cache key.
 - `qa_message_meetings`: join table tracking which meetings each answer cited so `DELETE /meetings/{id}` cleanly deletes every answer referencing a deleted meeting.
+
+
+## Migration `0004_phase4_hardening_and_live` Rationale
+
+- `pii_mappings`: dropped plaintext `original_value`; added AES-256-GCM envelope columns (`ciphertext`, `nonce`, `wrapped_dek`, `key_id`). Existing pre-0004 rows cleared during upgrade so no unencrypted originals remain.
+- `consent_records`: server-side consent proof (`org_id`, `meeting_id`, `user_id`, `acknowledged_at`, `notice_version`, `source` in `upload|live`).
+- `transcripts.is_superseded`: marks `live_draft` transcripts superseded when Phase 2 batch transcription finishes.
+- `org_quotas.max_live_minutes`, `org_quotas.max_concurrent_live_sessions`, `org_usage.live_minutes_used`: live session quota and concurrency controls.
