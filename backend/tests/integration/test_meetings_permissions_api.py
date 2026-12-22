@@ -28,11 +28,11 @@ async def _invite_and_accept(
 
 
 async def test_meeting_permissions_layered_on_org_roles(client: AsyncClient) -> None:
-    owner = await register_user(client, "o@meet.test", "Owner")
-    admin = await register_user(client, "a@meet.test", "Admin")
-    creator = await register_user(client, "c@meet.test", "Creator")
-    peer = await register_user(client, "p@meet.test", "Peer")
-    guest = await register_user(client, "g@meet.test", "Guest")
+    owner = await register_user(client, "o@meet.example.com", "Owner")
+    admin = await register_user(client, "a@meet.example.com", "Admin")
+    creator = await register_user(client, "c@meet.example.com", "Creator")
+    peer = await register_user(client, "p@meet.example.com", "Peer")
+    guest = await register_user(client, "g@meet.example.com", "Guest")
 
     org_id = (
         await client.post(

@@ -1,7 +1,6 @@
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Literal
 
 import sqlalchemy as sa
 from fastapi import status
@@ -9,20 +8,102 @@ from redis.asyncio import Redis
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cache.redis import redis_eval, redis_hgetall, redis_smembers
 from app.config import Settings
 from app.db.models.quota import OrgQuota, OrgUsage
 from app.errors import AppError
 
-QuotaMetric = Literal["meeting_minutes", "storage_bytes", "requests"]
-
 DIRTY_SET_KEY = "usage:dirty"
+BASE_TTL_SECONDS = 3600
+
+_RESERVE_SCRIPT = """
+local hash_key = KEYS[1]
+local dirty_key = KEYS[2]
+local base_min_key = KEYS[3]
+local base_stor_key = KEYS[4]
+local base_req_key = KEYS[5]
+
+local member = ARGV[1]
+local req_delta = tonumber(ARGV[2])
+local min_delta = tonumber(ARGV[3])
+local stor_delta = tonumber(ARGV[4])
+local req_limit = tonumber(ARGV[5])
+local min_limit = tonumber(ARGV[6])
+local stor_limit = tonumber(ARGV[7])
+local db_req = tonumber(ARGV[8])
+local db_min = tonumber(ARGV[9])
+local db_stor = tonumber(ARGV[10])
+local ttl = tonumber(ARGV[11])
+
+if redis.call('EXISTS', base_min_key) == 0 then
+  redis.call('SET', base_min_key, db_min, 'EX', ttl)
+end
+if redis.call('EXISTS', base_stor_key) == 0 then
+  redis.call('SET', base_stor_key, db_stor, 'EX', ttl)
+end
+if redis.call('EXISTS', base_req_key) == 0 then
+  redis.call('SET', base_req_key, db_req, 'EX', ttl)
+end
+
+local base_min = tonumber(redis.call('GET', base_min_key) or '0')
+local base_stor = tonumber(redis.call('GET', base_stor_key) or '0')
+local base_req = tonumber(redis.call('GET', base_req_key) or '0')
+
+local pend_min = tonumber(redis.call('HGET', hash_key, 'meeting_minutes') or '0')
+local pend_stor = tonumber(redis.call('HGET', hash_key, 'storage_bytes') or '0')
+local pend_req = tonumber(redis.call('HGET', hash_key, 'requests') or '0')
+
+if req_delta > 0 and (base_req + pend_req + req_delta) > req_limit then
+  return {'0', 'requests', tostring(base_req + pend_req), tostring(req_limit)}
+end
+if min_delta > 0 and (base_min + pend_min + min_delta) > min_limit then
+  return {'0', 'meeting_minutes', tostring(base_min + pend_min), tostring(min_limit)}
+end
+if stor_delta > 0 and (base_stor + pend_stor + stor_delta) > stor_limit then
+  return {'0', 'storage_bytes', tostring(base_stor + pend_stor), tostring(stor_limit)}
+end
+
+local changed = false
+if req_delta > 0 then
+  redis.call('HINCRBY', hash_key, 'requests', req_delta)
+  changed = true
+end
+if min_delta > 0 then
+  redis.call('HINCRBY', hash_key, 'meeting_minutes', min_delta)
+  changed = true
+end
+if stor_delta > 0 then
+  redis.call('HINCRBY', hash_key, 'storage_bytes', stor_delta)
+  changed = true
+end
+if changed then
+  redis.call('SADD', dirty_key, member)
+end
+
+return {'1', '', '0', '0'}
+"""
 
 _DRAIN_HASH_SCRIPT = """
 local hash_key = KEYS[1]
 local dirty_key = KEYS[2]
+local base_min_key = KEYS[3]
+local base_stor_key = KEYS[4]
+local base_req_key = KEYS[5]
 local member = ARGV[1]
+
 local entries = redis.call('HGETALL', hash_key)
 if #entries > 0 then
+  for i = 1, #entries, 2 do
+    local field = entries[i]
+    local val = tonumber(entries[i + 1])
+    if field == 'meeting_minutes' and redis.call('EXISTS', base_min_key) == 1 then
+      redis.call('INCRBY', base_min_key, val)
+    elseif field == 'storage_bytes' and redis.call('EXISTS', base_stor_key) == 1 then
+      redis.call('INCRBY', base_stor_key, val)
+    elseif field == 'requests' and redis.call('EXISTS', base_req_key) == 1 then
+      redis.call('INCRBY', base_req_key, val)
+    end
+  end
   redis.call('DEL', hash_key)
 end
 redis.call('SREM', dirty_key, member)
@@ -55,6 +136,18 @@ def usage_hash_key(org_id: uuid.UUID, period_date: date) -> str:
 
 def usage_dirty_member(org_id: uuid.UUID, period_date: date) -> str:
     return f"{org_id}:{period_date.isoformat()}"
+
+
+def base_minutes_key(org_id: uuid.UUID) -> str:
+    return f"quota:base:{org_id}:meeting_minutes"
+
+
+def base_storage_key(org_id: uuid.UUID) -> str:
+    return f"quota:base:{org_id}:storage_bytes"
+
+
+def base_requests_key(org_id: uuid.UUID, period_date: date) -> str:
+    return f"quota:base:{org_id}:requests:{period_date.isoformat()}"
 
 
 class QuotaService:
@@ -99,8 +192,26 @@ class QuotaService:
         await self._session.flush()
         return quota
 
+    async def _read_persisted_totals(
+        self,
+        org_id: uuid.UUID,
+        target_date: date,
+    ) -> tuple[int, int, int]:
+        totals_stmt = sa.select(
+            sa.func.coalesce(sa.func.sum(OrgUsage.meeting_minutes_used), 0),
+            sa.func.coalesce(sa.func.sum(OrgUsage.storage_bytes_used), 0),
+        ).where(OrgUsage.org_id == org_id)
+        total_minutes, total_storage = (await self._session.execute(totals_stmt)).one()
+
+        today_stmt = sa.select(sa.func.coalesce(OrgUsage.requests_used, 0)).where(
+            OrgUsage.org_id == org_id,
+            OrgUsage.period_date == target_date,
+        )
+        today_requests = (await self._session.execute(today_stmt)).scalar_one_or_none() or 0
+        return int(total_minutes), int(total_storage), int(today_requests)
+
     async def _read_pending(self, org_id: uuid.UUID, period_date: date) -> dict[str, int]:
-        raw: dict[str, str] = await self._redis.hgetall(usage_hash_key(org_id, period_date))  # type: ignore[misc]
+        raw = await redis_hgetall(self._redis, usage_hash_key(org_id, period_date))
         return {
             "meeting_minutes": int(raw.get("meeting_minutes", 0)),
             "storage_bytes": int(raw.get("storage_bytes", 0)),
@@ -114,27 +225,18 @@ class QuotaService:
     ) -> UsageSnapshot:
         target_date = period_date or utc_today()
         quota = await self.ensure_default_quota(org_id)
-
-        totals_stmt = sa.select(
-            sa.func.coalesce(sa.func.sum(OrgUsage.meeting_minutes_used), 0),
-            sa.func.coalesce(sa.func.sum(OrgUsage.storage_bytes_used), 0),
-        ).where(OrgUsage.org_id == org_id)
-        total_minutes, total_storage = (await self._session.execute(totals_stmt)).one()
-
-        today_stmt = sa.select(
-            sa.func.coalesce(OrgUsage.requests_used, 0),
-        ).where(OrgUsage.org_id == org_id, OrgUsage.period_date == target_date)
-        today_requests = (await self._session.execute(today_stmt)).scalar_one_or_none() or 0
-
+        total_minutes, total_storage, today_requests = await self._read_persisted_totals(
+            org_id, target_date
+        )
         pending = await self._read_pending(org_id, target_date)
         return UsageSnapshot(
             org_id=org_id,
             period_date=target_date,
-            meeting_minutes_used=int(total_minutes) + pending["meeting_minutes"],
+            meeting_minutes_used=total_minutes + pending["meeting_minutes"],
             meeting_minutes_limit=quota.max_meeting_minutes,
-            storage_bytes_used=int(total_storage) + pending["storage_bytes"],
+            storage_bytes_used=total_storage + pending["storage_bytes"],
             storage_bytes_limit=quota.max_storage_bytes,
-            requests_used_today=int(today_requests) + pending["requests"],
+            requests_used_today=today_requests + pending["requests"],
             requests_limit=quota.max_requests,
             pending_redis_meeting_minutes=pending["meeting_minutes"],
             pending_redis_storage_bytes=pending["storage_bytes"],
@@ -150,62 +252,68 @@ class QuotaService:
         storage_bytes: int = 0,
         period_date: date | None = None,
     ) -> None:
-        target_date = period_date or utc_today()
-        snapshot = await self.get_usage_snapshot(org_id, target_date)
-
-        checks: list[tuple[QuotaMetric, int, int, int]] = [
-            ("requests", requests, snapshot.requests_used_today, snapshot.requests_limit),
-            (
-                "meeting_minutes",
-                meeting_minutes,
-                snapshot.meeting_minutes_used,
-                snapshot.meeting_minutes_limit,
-            ),
-            (
-                "storage_bytes",
-                storage_bytes,
-                snapshot.storage_bytes_used,
-                snapshot.storage_bytes_limit,
-            ),
-        ]
-        for metric, delta, used, limit in checks:
-            if delta > 0 and used + delta > limit:
-                raise AppError(
-                    code="QUOTA_EXCEEDED",
-                    message=f"Organization quota exceeded for {metric}",
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    details={
-                        "metric": metric,
-                        "used": used,
-                        "requested": delta,
-                        "limit": limit,
-                    },
-                )
-
         if requests == 0 and meeting_minutes == 0 and storage_bytes == 0:
             return
 
-        key = usage_hash_key(org_id, target_date)
-        member = usage_dirty_member(org_id, target_date)
-        async with self._redis.pipeline(transaction=True) as pipe:
-            if requests > 0:
-                pipe.hincrby(key, "requests", requests)
-            if meeting_minutes > 0:
-                pipe.hincrby(key, "meeting_minutes", meeting_minutes)
-            if storage_bytes > 0:
-                pipe.hincrby(key, "storage_bytes", storage_bytes)
-            pipe.sadd(DIRTY_SET_KEY, member)
-            await pipe.execute()
+        target_date = period_date or utc_today()
+        quota = await self.ensure_default_quota(org_id)
+        db_minutes, db_storage, db_requests = await self._read_persisted_totals(org_id, target_date)
+
+        result = await redis_eval(
+            self._redis,
+            _RESERVE_SCRIPT,
+            5,
+            usage_hash_key(org_id, target_date),
+            DIRTY_SET_KEY,
+            base_minutes_key(org_id),
+            base_storage_key(org_id),
+            base_requests_key(org_id, target_date),
+            usage_dirty_member(org_id, target_date),
+            str(requests),
+            str(meeting_minutes),
+            str(storage_bytes),
+            str(quota.max_requests),
+            str(quota.max_meeting_minutes),
+            str(quota.max_storage_bytes),
+            str(db_requests),
+            str(db_minutes),
+            str(db_storage),
+            str(BASE_TTL_SECONDS),
+        )
+        if str(result[0]) != "1":
+            metric = str(result[1])
+            used = int(result[2])
+            limit = int(result[3])
+            requested = (
+                requests
+                if metric == "requests"
+                else meeting_minutes
+                if metric == "meeting_minutes"
+                else storage_bytes
+            )
+            raise AppError(
+                code="QUOTA_EXCEEDED",
+                message=f"Organization quota exceeded for {metric}",
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                details={
+                    "metric": metric,
+                    "used": used,
+                    "requested": requested,
+                    "limit": limit,
+                },
+            )
 
     async def flush_bucket(self, org_id: uuid.UUID, period_date: date) -> bool:
-        key = usage_hash_key(org_id, period_date)
-        member = usage_dirty_member(org_id, period_date)
-        raw_entries: list[str] = await self._redis.eval(  # type: ignore[no-untyped-call]
+        raw_entries = await redis_eval(
+            self._redis,
             _DRAIN_HASH_SCRIPT,
-            2,
-            key,
+            5,
+            usage_hash_key(org_id, period_date),
             DIRTY_SET_KEY,
-            member,
+            base_minutes_key(org_id),
+            base_storage_key(org_id),
+            base_requests_key(org_id, period_date),
+            usage_dirty_member(org_id, period_date),
         )
         if not raw_entries:
             return False
@@ -230,8 +338,12 @@ class QuotaService:
         stmt = stmt.on_conflict_do_update(
             index_elements=[OrgUsage.org_id, OrgUsage.period_date],
             set_={
-                "meeting_minutes_used": OrgUsage.meeting_minutes_used + stmt.excluded.meeting_minutes_used,
-                "storage_bytes_used": OrgUsage.storage_bytes_used + stmt.excluded.storage_bytes_used,
+                "meeting_minutes_used": (
+                    OrgUsage.meeting_minutes_used + stmt.excluded.meeting_minutes_used
+                ),
+                "storage_bytes_used": (
+                    OrgUsage.storage_bytes_used + stmt.excluded.storage_bytes_used
+                ),
                 "requests_used": OrgUsage.requests_used + stmt.excluded.requests_used,
                 "updated_at": sa.func.now(),
             },
@@ -241,7 +353,7 @@ class QuotaService:
         return True
 
     async def flush_org(self, org_id: uuid.UUID) -> int:
-        members: set[str] = await self._redis.smembers(DIRTY_SET_KEY)  # type: ignore[misc]
+        members = await redis_smembers(self._redis, DIRTY_SET_KEY)
         prefix = f"{org_id}:"
         flushed = 0
         for member in members:
@@ -253,7 +365,7 @@ class QuotaService:
         return flushed
 
     async def flush_all_dirty(self) -> int:
-        members: set[str] = await self._redis.smembers(DIRTY_SET_KEY)  # type: ignore[misc]
+        members = await redis_smembers(self._redis, DIRTY_SET_KEY)
         flushed = 0
         for member in members:
             org_str, date_str = member.split(":", 1)

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   backend:
@@ -43,6 +44,9 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379/1
       CELERY_BROKER_URL: redis://localhost:6379/2
       CELERY_RESULT_BACKEND: redis://localhost:6379/3
+      STORAGE_BACKEND: local
+      LLM_PROVIDER: fake
+      EMBEDDING_BACKEND: hash
 
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +75,11 @@ jobs:
       - name: Run tests with coverage
         run: uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 
+      - name: Eval gate (FakeLLMProvider CI subset)
+        env:
+          PYTHONPATH: .:/github/workspace
+        run: PYTHONPATH=.:.. uv run python -m evals.runner --mode ci --dataset ../evals/data/synthetic/meetings.json --thresholds ../evals/thresholds.json
+
   docker-build:
     runs-on: ubuntu-latest
     steps:
@@ -79,3 +88,27 @@ jobs:
         run: docker build --target runtime -t meetmind-backend:ci ./backend
       - name: Build dev image
         run: docker build --target dev -t meetmind-backend:ci-dev ./backend
+
+  docker-build-ml:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build worker-ml image
+        run: docker build --target worker-ml -t meetmind-worker-ml:ci ./backend
+
+  eval-ml:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install ML dependencies
+        run: uv sync --extra dev --extra ml
+      - name: Run ML eval suite
+        run: PYTHONPATH=.:.. uv run python -m evals.runner --mode ml --dataset ../evals/data/synthetic/meetings.json --thresholds ../evals/thresholds.json

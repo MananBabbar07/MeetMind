@@ -1,3 +1,4 @@
+import enum
 import uuid
 
 import sqlalchemy as sa
@@ -5,7 +6,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin, str_enum_type
 
 DEFAULT_REDACTED_ENTITIES: list[str] = [
     "PERSON",
@@ -15,6 +16,12 @@ DEFAULT_REDACTED_ENTITIES: list[str] = [
     "US_SSN",
 ]
 DEFAULT_APPROVAL_AGENTS: list[str] = ["action_item", "decision"]
+
+
+class PIIMode(enum.StrEnum):
+    REDACT = "redact"
+    MASK = "mask"
+    OFF = "off"
 
 
 class OrgPolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -28,6 +35,12 @@ class OrgPolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     pii_redaction_enabled: Mapped[bool] = mapped_column(
         sa.Boolean, default=True, server_default=sa.true(), nullable=False
+    )
+    pii_mode: Mapped[PIIMode] = mapped_column(
+        str_enum_type(PIIMode, "pii_mode"),
+        default=PIIMode.REDACT,
+        server_default=PIIMode.REDACT.value,
+        nullable=False,
     )
     redacted_entity_types: Mapped[list[str]] = mapped_column(
         JSONB,
@@ -45,6 +58,12 @@ class OrgPolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     judge_enabled: Mapped[bool] = mapped_column(
         sa.Boolean, default=True, server_default=sa.true(), nullable=False
+    )
+    judge_threshold: Mapped[float] = mapped_column(
+        sa.Float, default=0.7, server_default="0.7", nullable=False
+    )
+    injection_llm_classifier_enabled: Mapped[bool] = mapped_column(
+        sa.Boolean, default=False, server_default=sa.false(), nullable=False
     )
     live_confidence_threshold: Mapped[float] = mapped_column(
         sa.Float, default=0.75, server_default="0.75", nullable=False

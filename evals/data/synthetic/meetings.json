@@ -1,0 +1,129 @@
+{
+  "version": "1.0",
+  "meetings": [
+    {
+      "id": "syn-001",
+      "title": "Q1 Release Readiness",
+      "duration_ms": 20000,
+      "reference_transcript": "We decided to ship the batch pipeline on Friday. I will send the deployment checklist tomorrow. Should we enable strict judge thresholds by default?",
+      "hypothesis_transcript": "We decided to ship the batch pipeline on Friday. I will send the deployment checklist tomorrow. Should we enable strict judge thresholds by default?",
+      "segments": [
+        {
+          "segment_id": "s1",
+          "speaker_label": "SPEAKER_00",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "text": "We decided to ship the batch pipeline on Friday."
+        },
+        {
+          "segment_id": "s2",
+          "speaker_label": "SPEAKER_01",
+          "start_ms": 6000,
+          "end_ms": 13000,
+          "text": "I will send the deployment checklist tomorrow."
+        },
+        {
+          "segment_id": "s3",
+          "speaker_label": "SPEAKER_02",
+          "start_ms": 13000,
+          "end_ms": 19500,
+          "text": "Should we enable strict judge thresholds by default?"
+        }
+      ],
+      "expected_action_items": [
+        {
+          "text": "I will send the deployment checklist tomorrow.",
+          "timestamp_start_ms": 6000,
+          "timestamp_end_ms": 13000
+        }
+      ],
+      "expected_decisions": [
+        {
+          "text": "We decided to ship the batch pipeline on Friday.",
+          "timestamp_start_ms": 0,
+          "timestamp_end_ms": 6000
+        }
+      ],
+      "expected_open_questions": [
+        {
+          "text": "Should we enable strict judge thresholds by default?",
+          "timestamp_start_ms": 13000,
+          "timestamp_end_ms": 19500
+        }
+      ],
+      "judge_cases": [
+        {
+          "item_type": "action_item",
+          "item_text": "I will send the deployment checklist tomorrow.",
+          "cited_span": "I will send the deployment checklist tomorrow.",
+          "human_label": "positive"
+        },
+        {
+          "item_type": "decision",
+          "item_text": "We decided to ship the batch pipeline on Friday.",
+          "cited_span": "We decided to ship the batch pipeline on Friday.",
+          "human_label": "positive"
+        }
+      ]
+    },
+    {
+      "id": "syn-002",
+      "title": "Security Policy Sync",
+      "duration_ms": 22000,
+      "reference_transcript": "We agreed to keep PII redaction enabled by default. Please prepare the retention audit report next week. Open question: how long should quarantined segments stay visible?",
+      "hypothesis_transcript": "We agreed to keep PII redaction enabled by default. Please prepare the retention audit report next week. Open question: how long should quarantined segments stay visible?",
+      "segments": [
+        {
+          "segment_id": "s1",
+          "speaker_label": "SPEAKER_00",
+          "start_ms": 0,
+          "end_ms": 7000,
+          "text": "We agreed to keep PII redaction enabled by default."
+        },
+        {
+          "segment_id": "s2",
+          "speaker_label": "SPEAKER_01",
+          "start_ms": 7000,
+          "end_ms": 14000,
+          "text": "Please prepare the retention audit report next week."
+        },
+        {
+          "segment_id": "s3",
+          "speaker_label": "SPEAKER_00",
+          "start_ms": 14000,
+          "end_ms": 21000,
+          "text": "Open question: how long should quarantined segments stay visible?"
+        }
+      ],
+      "expected_action_items": [
+        {
+          "text": "Please prepare the retention audit report next week.",
+          "timestamp_start_ms": 7000,
+          "timestamp_end_ms": 14000
+        }
+      ],
+      "expected_decisions": [
+        {
+          "text": "We agreed to keep PII redaction enabled by default.",
+          "timestamp_start_ms": 0,
+          "timestamp_end_ms": 7000
+        }
+      ],
+      "expected_open_questions": [
+        {
+          "text": "Open question: how long should quarantined segments stay visible?",
+          "timestamp_start_ms": 14000,
+          "timestamp_end_ms": 21000
+        }
+      ],
+      "judge_cases": [
+        {
+          "item_type": "action_item",
+          "item_text": "Please prepare the retention audit report next week.",
+          "cited_span": "Please prepare the retention audit report next week.",
+          "human_label": "positive"
+        }
+      ]
+    }
+  ]
+}

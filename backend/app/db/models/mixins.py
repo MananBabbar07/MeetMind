@@ -1,3 +1,4 @@
+import enum
 import uuid
 from datetime import UTC, datetime
 
@@ -8,6 +9,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def str_enum_type(enum_cls: type[enum.StrEnum], name: str) -> sa.Enum:
+    return sa.Enum(
+        enum_cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        values_callable=lambda cls: [member.value for member in cls],
+    )
 
 
 class UUIDPrimaryKeyMixin:

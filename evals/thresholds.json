@@ -1,0 +1,10 @@
+{
+  "max_wer": 0.2,
+  "min_action_item_f1": 0.8,
+  "min_decision_f1": 0.8,
+  "min_judge_agreement": 0.8,
+  "matching": {
+    "min_similarity": 0.45,
+    "min_time_overlap": 0.25
+  }
+}

@@ -166,7 +166,8 @@ async def invite_member(
         ip_address=ip_address,
     )
     response = InvitationResponse.model_validate(invitation)
-    return response.model_copy(update={"invite_token": raw_token})
+    exposed_token = raw_token if settings.environment == "local" else None
+    return response.model_copy(update={"invite_token": exposed_token})
 
 
 @router.patch("/{org_id}/members/{user_id}", response_model=OrgMemberResponse)

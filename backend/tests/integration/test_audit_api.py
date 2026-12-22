@@ -11,7 +11,7 @@ async def test_audit_log_records_events_and_is_append_only(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    owner = await register_user(client, "auditor@meet.test", "Auditor")
+    owner = await register_user(client, "auditor@meet.example.com", "Auditor")
     org_id = (
         await client.post(
             "/api/v1/orgs",
@@ -56,7 +56,5 @@ async def test_audit_log_records_events_and_is_append_only(
     await db_session.rollback()
 
     with pytest.raises(DBAPIError, match="append-only"):
-        await db_session.execute(
-            sa.text("DELETE FROM audit_log WHERE action = 'meeting.accessed'")
-        )
+        await db_session.execute(sa.text("DELETE FROM audit_log WHERE action = 'meeting.accessed'"))
     await db_session.rollback()

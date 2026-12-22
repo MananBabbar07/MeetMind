@@ -17,7 +17,7 @@ async def test_quota_tracking_flush_and_enforcement(
     redis_client: Redis,
     test_settings: Settings,
 ) -> None:
-    owner = await register_user(client, "quota@meet.test", "Quota Owner")
+    owner = await register_user(client, "quota@meet.example.com", "Quota Owner")
     org_id = (
         await client.post(
             "/api/v1/orgs",
@@ -66,9 +66,7 @@ async def test_quota_tracking_flush_and_enforcement(
     assert usage_after_flush.json()["meeting_minutes_used"] == 5
 
     row = (
-        await db_session.execute(
-            sa.select(OrgUsage).where(OrgUsage.org_id == uuid.UUID(org_id))
-        )
+        await db_session.execute(sa.select(OrgUsage).where(OrgUsage.org_id == uuid.UUID(org_id)))
     ).scalar_one()
     assert row.meeting_minutes_used == 5
     assert row.storage_bytes_used == 500
@@ -95,3 +93,54 @@ async def test_quota_tracking_flush_and_enforcement(
     )
     assert over_requests.status_code == 429
     assert over_requests.json()["error"]["details"]["metric"] == "requests"
+
+
+async def test_atomic_quota_reserve_under_concurrency(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    redis_client: Redis,
+    test_settings: Settings,
+) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.errors import AppError
+    from tests.conftest import TEST_DATABASE_URL
+
+    owner = await register_user(client, "conc@meet.example.com", "Conc Owner")
+    org_id_str = (
+        await client.post(
+            "/api/v1/orgs",
+            headers=auth_headers(owner),
+            json={"name": "Conc Org", "slug": "conc-org"},
+        )
+    ).json()["id"]
+    org_id = uuid.UUID(org_id_str)
+    await client.patch(
+        f"/api/v1/orgs/{org_id_str}/quota",
+        headers=auth_headers(owner),
+        json={"max_meeting_minutes": 100, "max_storage_bytes": 1_000_000, "max_requests": 5},
+    )
+
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def attempt() -> bool:
+        async with factory() as s:
+            svc = QuotaService(s, redis_client, test_settings)
+            try:
+                await svc.check_and_consume(org_id, requests=1)
+                return True
+            except AppError as exc:
+                assert exc.status_code == 429
+                return False
+
+    results = await asyncio.gather(*(attempt() for _ in range(20)))
+    await engine.dispose()
+    assert sum(results) == 5
+    snapshot = await QuotaService(db_session, redis_client, test_settings).get_usage_snapshot(
+        org_id
+    )
+    assert snapshot.requests_used_today == 5

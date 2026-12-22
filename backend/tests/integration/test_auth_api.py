@@ -30,9 +30,7 @@ async def test_register_login_me_and_duplicate_email(
     assert bad_login.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
     failed_audit = (
-        await db_session.execute(
-            sa.select(AuditLog).where(AuditLog.action == "auth.login.failed")
-        )
+        await db_session.execute(sa.select(AuditLog).where(AuditLog.action == "auth.login.failed"))
     ).scalar_one_or_none()
     assert failed_audit is not None
 
