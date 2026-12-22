@@ -19,7 +19,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         incoming_id = request.headers.get(REQUEST_ID_HEADER)
-        request_id = incoming_id.strip() if incoming_id and incoming_id.strip() else str(uuid.uuid4())
+        cleaned = incoming_id.strip() if incoming_id else ""
+        request_id = cleaned or str(uuid.uuid4())
         request.state.request_id = request_id
 
         structlog.contextvars.clear_contextvars()

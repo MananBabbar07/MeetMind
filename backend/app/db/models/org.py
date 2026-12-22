@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.models.mixins import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.models.mixins import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin, str_enum_type
 
 
 class OrgRole(enum.StrEnum):
@@ -44,7 +44,7 @@ class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     role: Mapped[OrgRole] = mapped_column(
-        sa.Enum(OrgRole, name="org_role", native_enum=False, create_constraint=True),
+        str_enum_type(OrgRole, "org_role"),
         nullable=False,
     )
 
@@ -60,7 +60,7 @@ class OrgInvitation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
     email: Mapped[str] = mapped_column(sa.String(320), index=True, nullable=False)
     role: Mapped[OrgRole] = mapped_column(
-        sa.Enum(OrgRole, name="org_invitation_role", native_enum=False, create_constraint=True),
+        str_enum_type(OrgRole, "org_invitation_role"),
         nullable=False,
     )
     token_hash: Mapped[str] = mapped_column(sa.String(128), unique=True, index=True, nullable=False)

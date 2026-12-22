@@ -50,13 +50,11 @@ def can_manage_member(
     if actor_role == OrgRole.ADMIN:
         if ORG_ROLE_RANK[target_current_role] >= ORG_ROLE_RANK[OrgRole.ADMIN]:
             return False
-        if new_role is not None and ORG_ROLE_RANK[new_role] >= ORG_ROLE_RANK[OrgRole.ADMIN]:
-            return False
-        return True
+        return not (
+            new_role is not None and ORG_ROLE_RANK[new_role] >= ORG_ROLE_RANK[OrgRole.ADMIN]
+        )
     return False
 
 
 def can_grant_meeting_role(target_org_role: OrgRole, meeting_role: MeetingRole) -> bool:
-    if target_org_role == OrgRole.GUEST and meeting_role == MeetingRole.OWNER:
-        return False
-    return True
+    return not (target_org_role == OrgRole.GUEST and meeting_role == MeetingRole.OWNER)

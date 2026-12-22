@@ -16,10 +16,10 @@ from app.security.passwords import hash_password
 logger = get_logger(__name__)
 
 DEMO_USERS: list[tuple[str, str, OrgRole]] = [
-    ("owner@meetmind.local", "Olivia Owner", OrgRole.OWNER),
-    ("admin@meetmind.local", "Alex Admin", OrgRole.ADMIN),
-    ("member@meetmind.local", "Maya Member", OrgRole.MEMBER),
-    ("guest@meetmind.local", "Gavin Guest", OrgRole.GUEST),
+    ("owner@meetmind.example.com", "Olivia Owner", OrgRole.OWNER),
+    ("admin@meetmind.example.com", "Alex Admin", OrgRole.ADMIN),
+    ("member@meetmind.example.com", "Maya Member", OrgRole.MEMBER),
+    ("guest@meetmind.example.com", "Gavin Guest", OrgRole.GUEST),
 ]
 
 
@@ -113,7 +113,7 @@ async def seed_demo_data(settings: Settings) -> None:
                 created_by=owner.id,
                 title="Phase 1 Kickoff",
                 description="Initial architecture alignment meeting.",
-                status=MeetingStatus.SCHEDULED,
+                status=MeetingStatus.CREATED,
                 consent_recorded=True,
             )
             session.add(meeting)

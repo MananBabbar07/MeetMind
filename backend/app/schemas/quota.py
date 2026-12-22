@@ -10,6 +10,7 @@ class QuotaUpdateRequest(BaseModel):
     max_meeting_minutes: int | None = Field(default=None, gt=0)
     max_storage_bytes: int | None = Field(default=None, gt=0)
     max_requests: int | None = Field(default=None, gt=0)
+    max_voice_seconds: int | None = Field(default=None, gt=0)
 
 
 class QuotaResponse(TimestampedModel):
@@ -17,6 +18,7 @@ class QuotaResponse(TimestampedModel):
     max_meeting_minutes: int
     max_storage_bytes: int
     max_requests: int
+    max_voice_seconds: int
 
 
 class UsageSummaryResponse(BaseModel):
@@ -28,9 +30,12 @@ class UsageSummaryResponse(BaseModel):
     storage_bytes_limit: int
     requests_used_today: int
     requests_limit: int
+    voice_seconds_used: int
+    voice_seconds_limit: int
     pending_redis_meeting_minutes: int
     pending_redis_storage_bytes: int
     pending_redis_requests: int
+    pending_redis_voice_seconds: int
 
 
 class FlushUsageResponse(BaseModel):

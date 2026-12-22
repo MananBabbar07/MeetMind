@@ -401,9 +401,7 @@ def upgrade() -> None:
         op.f("ix_audit_log_actor_user_id"), "audit_log", ["actor_user_id"], unique=False
     )
     op.create_index(op.f("ix_audit_log_org_id"), "audit_log", ["org_id"], unique=False)
-    op.create_index(
-        "ix_audit_log_org_created", "audit_log", ["org_id", "created_at"], unique=False
-    )
+    op.create_index("ix_audit_log_org_created", "audit_log", ["org_id", "created_at"], unique=False)
 
     op.execute(
         """
@@ -726,7 +724,9 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_action_items")),
     )
-    op.create_index(op.f("ix_action_items_meeting_id"), "action_items", ["meeting_id"], unique=False)
+    op.create_index(
+        op.f("ix_action_items_meeting_id"), "action_items", ["meeting_id"], unique=False
+    )
     op.create_index(op.f("ix_action_items_org_id"), "action_items", ["org_id"], unique=False)
 
     op.create_table(
@@ -912,7 +912,9 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_embeddings")),
     )
-    op.create_index("ix_embeddings_org_meeting", "embeddings", ["org_id", "meeting_id"], unique=False)
+    op.create_index(
+        "ix_embeddings_org_meeting", "embeddings", ["org_id", "meeting_id"], unique=False
+    )
     op.create_index(
         "ix_embeddings_vector_hnsw",
         "embeddings",

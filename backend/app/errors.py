@@ -71,7 +71,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             for err in exc.errors()
         ]
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content=error_payload(
                 code="VALIDATION_ERROR",
                 message="Request validation failed",
@@ -92,7 +92,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
         logger.exception("unhandled_exception", path=request.url.path, method=request.method)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

@@ -26,6 +26,41 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     celery_broker_url: str = "redis://redis:6379/2"
     celery_result_backend: str = "redis://redis:6379/3"
+    celery_default_queue: str = "default"
+    celery_ml_queue: str = "ml"
+
+    storage_backend: Literal["s3", "local"] = "s3"
+    s3_endpoint_url: str = "http://minio:9000"
+    s3_public_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: str = "minioadmin"
+    s3_bucket: str = "meetmind-audio"
+    s3_region: str = "us-east-1"
+    local_storage_path: str = "/data/meetmind-storage"
+    max_upload_bytes: int = 524_288_000
+
+    whisper_model: str = "small"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+    hf_token: str = ""
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_backend: Literal["hash", "sentence_transformers"] = "hash"
+    transcriber_backend: Literal["stub", "faster_whisper"] = "stub"
+    diarizer_backend: Literal["stub", "pyannote"] = "stub"
+    pii_backend: Literal["regex", "presidio"] = "regex"
+    normalizer_backend: Literal["wav", "ffmpeg"] = "wav"
+
+    retrieval_vector_top_k: int = 30
+    retrieval_fts_top_k: int = 30
+    retrieval_top_k: int = 8
+    retrieval_rrf_k: int = 60
+    retrieval_max_cosine_distance: float = 0.55
+
+    voice_backend: Literal["fake", "http"] = "fake"
+    voice_service_url: str = "http://voice:8080"
+    voice_service_token: str = "change-this-internal-voice-token"
+    voice_timeout_seconds: float = 30.0
+    tts_cache_ttl_seconds: int = 3600
 
     jwt_secret_key: str = Field(
         default="change-this-secret-key-to-a-long-random-value-at-least-32-chars",
@@ -38,14 +73,21 @@ class Settings(BaseSettings):
     default_org_max_meeting_minutes: int = 600
     default_org_max_storage_bytes: int = 10_737_418_240
     default_org_max_requests: int = 10_000
+    default_org_max_voice_seconds: int = 36_000
 
     invitation_expire_hours: int = 72
 
-    llm_provider: Literal["ollama", "openai"] = "ollama"
+    llm_provider: Literal["fake", "ollama", "openai"] = "fake"
     llm_base_url: str = "http://host.docker.internal:11434/v1"
     llm_api_key: str = "ollama"
     llm_model: str = "llama3.2:3b"
     llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
+
+    judge_llm_provider: Literal["", "fake", "ollama", "openai"] = ""
+    judge_llm_base_url: str = ""
+    judge_llm_api_key: str = ""
+    judge_llm_model: str = ""
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 

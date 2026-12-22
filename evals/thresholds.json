@@ -1,0 +1,15 @@
+{
+  "max_wer": 0.2,
+  "min_action_item_f1": 0.8,
+  "min_decision_f1": 0.8,
+  "min_judge_agreement": 0.8,
+  "min_retrieval_recall_at_k": 0.8,
+  "min_retrieval_mrr": 0.75,
+  "min_citation_validity_rate": 1.0,
+  "min_answer_faithfulness": 0.7,
+  "max_permission_leak_rate": 0.0,
+  "matching": {
+    "min_similarity": 0.45,
+    "min_time_overlap": 0.25
+  }
+}

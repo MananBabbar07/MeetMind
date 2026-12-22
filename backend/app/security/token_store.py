@@ -4,6 +4,8 @@ from typing import Literal
 
 from redis.asyncio import Redis
 
+from app.cache.redis import redis_eval, redis_smembers
+
 ConsumeStatus = Literal["ok", "reused", "invalid"]
 
 _ROTATE_SCRIPT = """
@@ -72,7 +74,8 @@ class TokenStore:
         family_id: str,
         ttl_seconds: int,
     ) -> RefreshConsumeResult:
-        raw_result = await self._redis.eval(  # type: ignore[no-untyped-call]
+        raw_result = await redis_eval(
+            self._redis,
             _ROTATE_SCRIPT,
             3,
             f"refresh:active:{jti}",
@@ -99,7 +102,7 @@ class TokenStore:
         return RefreshConsumeResult(status="invalid")
 
     async def revoke_family(self, family_id: str, ttl_seconds: int) -> None:
-        members: set[str] = await self._redis.smembers(f"refresh:family:{family_id}")  # type: ignore[misc]
+        members = await redis_smembers(self._redis, f"refresh:family:{family_id}")
         async with self._redis.pipeline(transaction=True) as pipe:
             for member_jti in members:
                 pipe.delete(f"refresh:active:{member_jti}")

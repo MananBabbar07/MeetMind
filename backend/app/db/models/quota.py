@@ -21,6 +21,9 @@ class OrgQuota(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     max_meeting_minutes: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     max_storage_bytes: Mapped[int] = mapped_column(sa.BigInteger, nullable=False)
     max_requests: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    max_voice_seconds: Mapped[int] = mapped_column(
+        sa.Integer, default=36000, server_default="36000", nullable=False
+    )
 
 
 class OrgUsage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -41,5 +44,8 @@ class OrgUsage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         sa.BigInteger, default=0, server_default="0", nullable=False
     )
     requests_used: Mapped[int] = mapped_column(
+        sa.Integer, default=0, server_default="0", nullable=False
+    )
+    voice_seconds_used: Mapped[int] = mapped_column(
         sa.Integer, default=0, server_default="0", nullable=False
     )

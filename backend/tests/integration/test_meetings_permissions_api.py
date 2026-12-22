@@ -28,11 +28,11 @@ async def _invite_and_accept(
 
 
 async def test_meeting_permissions_layered_on_org_roles(client: AsyncClient) -> None:
-    owner = await register_user(client, "o@meet.test", "Owner")
-    admin = await register_user(client, "a@meet.test", "Admin")
-    creator = await register_user(client, "c@meet.test", "Creator")
-    peer = await register_user(client, "p@meet.test", "Peer")
-    guest = await register_user(client, "g@meet.test", "Guest")
+    owner = await register_user(client, "o@meet.example.com", "Owner")
+    admin = await register_user(client, "a@meet.example.com", "Admin")
+    creator = await register_user(client, "c@meet.example.com", "Creator")
+    peer = await register_user(client, "p@meet.example.com", "Peer")
+    guest = await register_user(client, "g@meet.example.com", "Guest")
 
     org_id = (
         await client.post(
@@ -134,8 +134,14 @@ async def test_meeting_permissions_layered_on_org_roles(client: AsyncClient) -> 
     assert guest_list.status_code == 200
     assert guest_list.json() == []
 
-    creator_delete = await client.delete(
+    creator_delete_denied = await client.delete(
         f"/api/v1/orgs/{org_id}/meetings/{meeting_id}",
         headers=auth_headers(creator),
     )
-    assert creator_delete.status_code == 204
+    assert creator_delete_denied.status_code == 403
+
+    owner_delete = await client.delete(
+        f"/api/v1/orgs/{org_id}/meetings/{meeting_id}",
+        headers=auth_headers(owner),
+    )
+    assert owner_delete.status_code == 204

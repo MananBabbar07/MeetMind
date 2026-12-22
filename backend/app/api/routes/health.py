@@ -5,7 +5,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_app_settings
-from app.cache.redis import get_redis
+from app.cache.redis import get_redis, redis_ping
 from app.config import Settings
 from app.db.session import get_db_session
 from app.schemas.common import HealthResponse, ReadinessResponse
@@ -36,7 +36,7 @@ async def readiness(
         db_status = "error"
 
     try:
-        await redis.ping()  # type: ignore[misc]
+        await redis_ping(redis)
     except Exception:
         redis_status = "error"
 
