@@ -1,0 +1,9 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+SELECT 'CREATE DATABASE meetmind_test'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'meetmind_test')\gexec
+
+\c meetmind_test
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
