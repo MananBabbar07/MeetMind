@@ -1,4 +1,5 @@
 from app.db.models.audit import AuditLog
+from app.db.models.consent import ConsentRecord, ConsentSource
 from app.db.models.meeting import (
     Meeting,
     MeetingParticipant,
@@ -44,6 +45,8 @@ from app.db.models.user import User
 __all__ = [
     "ActionItem",
     "AuditLog",
+    "ConsentRecord",
+    "ConsentSource",
     "DEFAULT_APPROVAL_AGENTS",
     "DEFAULT_REDACTED_ENTITIES",
     "Decision",

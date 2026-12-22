@@ -38,6 +38,7 @@ from app.retrieval.query_builder import RetrievalFilter
 from app.retrieval.reranker import RetrievedChunk
 from app.retrieval.service import RetrievalService
 from app.schemas.qa import QAAskRequest, QACitation
+from app.security.encryption import EncryptedBlob, build_key_provider
 from app.services.audit import AuditService
 from app.services.quotas import QuotaService
 from app.storage.interface import Storage
@@ -164,7 +165,20 @@ class QAService:
             .scalars()
             .all()
         )
-        return {row.placeholder: row.original_value for row in rows}
+        if not rows:
+            return {}
+        key_provider = build_key_provider(self._settings)
+        return {
+            row.placeholder: key_provider.decrypt(
+                EncryptedBlob(
+                    ciphertext=row.ciphertext,
+                    nonce=row.nonce,
+                    wrapped_dek=row.wrapped_dek,
+                    key_id=row.key_id,
+                )
+            )
+            for row in rows
+        }
 
     def _validate_citations(
         self,

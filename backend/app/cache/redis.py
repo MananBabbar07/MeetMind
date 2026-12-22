@@ -49,3 +49,8 @@ async def redis_smembers(client: Redis, key: str) -> set[str]:
 async def redis_hgetall(client: Redis, key: str) -> dict[str, str]:
     raw = await cast(Awaitable[dict[str, str]], client.hgetall(key))
     return {str(k): str(v) for k, v in raw.items()}
+
+
+async def redis_srem(client: Redis, key: str, *members: str) -> int:
+    result = await cast(Awaitable[int], client.srem(key, *members))
+    return int(result)

@@ -121,6 +121,9 @@ class Transcript(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         sa.Integer, default=0, server_default="0", nullable=False
     )
     word_error_rate: Mapped[float | None] = mapped_column(sa.Float, nullable=True)
+    is_superseded: Mapped[bool] = mapped_column(
+        sa.Boolean, default=False, server_default=sa.false(), nullable=False
+    )
 
 
 class TranscriptSegment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -415,7 +418,10 @@ class PIIMapping(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
     placeholder: Mapped[str] = mapped_column(sa.String(128), nullable=False)
     entity_type: Mapped[str] = mapped_column(sa.String(64), nullable=False)
-    original_value: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    ciphertext: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    nonce: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    wrapped_dek: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    key_id: Mapped[str] = mapped_column(sa.String(64), nullable=False)
 
 
 class ItemRevision(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

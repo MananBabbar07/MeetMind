@@ -17,6 +17,7 @@ from app.authz.dependencies import (
 from app.authz.permissions import MeetingPermission, OrgPermission
 from app.cache.redis import get_redis
 from app.config import Settings
+from app.db.models.consent import ConsentSource
 from app.db.models.meeting import MeetingStatus
 from app.db.models.pipeline import (
     ActionItem,
@@ -62,6 +63,7 @@ from app.schemas.pipeline import (
     VerifiedItemResponse,
 )
 from app.services.audit import AuditService
+from app.services.consent import ConsentService
 from app.services.quotas import QuotaService
 from app.services.review import ExtractedModel, ItemType, ReviewService
 from app.storage.factory import build_storage
@@ -162,6 +164,12 @@ async def upload_audio(
     ip_address: str | None = Depends(get_client_ip),
 ) -> UploadAudioResponse:
     filename = file.filename or "audio.wav"
+    consent_service = ConsentService(session)
+    await consent_service.ensure_consent(
+        ctx.meeting.org_id,
+        ctx.meeting.id,
+        source=ConsentSource.UPLOAD,
+    )
     data = await file.read()
     ext, content_type = validate_audio_upload(filename, data, settings.max_upload_bytes)
 
@@ -349,6 +357,19 @@ async def get_meeting_transcript(
         )
     ).scalar_one_or_none()
     if transcript is None:
+        transcript = (
+            await session.execute(
+                sa.select(Transcript)
+                .where(
+                    Transcript.meeting_id == ctx.meeting.id,
+                    Transcript.kind == TranscriptKind.LIVE,
+                    Transcript.is_superseded.is_(False),
+                )
+                .order_by(Transcript.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if transcript is None:
         raise AppError(
             code="TRANSCRIPT_NOT_FOUND",
             message="Transcript not available for this meeting",
@@ -368,6 +389,8 @@ async def get_meeting_transcript(
     return TranscriptResponse(
         id=transcript.id,
         meeting_id=transcript.meeting_id,
+        kind=transcript.kind.value,
+        is_superseded=transcript.is_superseded,
         language=transcript.language,
         model_name=transcript.model_name,
         diarization_status=transcript.diarization_status,

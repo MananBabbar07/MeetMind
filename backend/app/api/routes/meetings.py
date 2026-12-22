@@ -20,12 +20,15 @@ from app.db.models.meeting import Meeting
 from app.db.session import get_db_session
 from app.errors import AppError
 from app.schemas.meeting import (
+    ConsentRecordRequest,
+    ConsentRecordResponse,
     MeetingCreateRequest,
     MeetingPermissionResponse,
     MeetingPermissionUpsertRequest,
     MeetingResponse,
     MeetingUpdateRequest,
 )
+from app.services.consent import ConsentService
 from app.services.meetings import MeetingService
 from app.services.retention import hard_delete_meeting
 from app.storage.interface import Storage
@@ -200,3 +203,39 @@ async def revoke_meeting_permission(
         ip_address=ip_address,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{meeting_id}/consent",
+    response_model=ConsentRecordResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def record_meeting_consent(
+    body: ConsentRecordRequest,
+    ctx: MeetingAccessContext = Depends(require_meeting_permission(MeetingPermission.EDIT)),
+    session: AsyncSession = Depends(get_db_session),
+    request_id: str | None = Depends(get_request_id),
+    ip_address: str | None = Depends(get_client_ip),
+) -> ConsentRecordResponse:
+    consent = ConsentService(session)
+    record = await consent.record(
+        org_id=ctx.meeting.org_id,
+        meeting_id=ctx.meeting.id,
+        user_id=ctx.user.id,
+        notice_version=body.notice_version,
+        source=body.source,
+        request_id=request_id,
+        ip_address=ip_address,
+    )
+    await session.commit()
+    return ConsentRecordResponse.model_validate(record)
+
+
+@router.get("/{meeting_id}/consent", response_model=list[ConsentRecordResponse])
+async def list_meeting_consent(
+    ctx: MeetingAccessContext = Depends(require_meeting_permission(MeetingPermission.VIEW)),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[ConsentRecordResponse]:
+    consent = ConsentService(session)
+    records = await consent.list_for_meeting(ctx.meeting.org_id, ctx.meeting.id)
+    return [ConsentRecordResponse.model_validate(rec) for rec in records]

@@ -27,6 +27,7 @@ TEST_REDIS_URL = os.getenv(
 
 TRUNCATE_SQL = """
 TRUNCATE TABLE
+    consent_records,
     qa_message_meetings,
     qa_messages,
     qa_sessions,
@@ -61,7 +62,8 @@ RESTART IDENTITY CASCADE
 @pytest.fixture(scope="session")
 def test_settings() -> Settings:
     return Settings(
-        environment="local",
+        environment="test",
+        email_backend="fake",
         database_url=TEST_DATABASE_URL,
         redis_url=TEST_REDIS_URL,
         jwt_secret_key="test-secret-key-at-least-thirty-two-chars-long",

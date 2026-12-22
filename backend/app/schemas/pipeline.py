@@ -100,6 +100,8 @@ class TranscriptSegmentResponse(ORMModel):
 class TranscriptResponse(BaseModel):
     id: uuid.UUID
     meeting_id: uuid.UUID
+    kind: str = "batch"
+    is_superseded: bool = False
     language: str | None
     model_name: str
     diarization_status: DiarizationStatus

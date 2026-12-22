@@ -38,6 +38,7 @@ from app.embeddings.interface import Embedder
 from app.embeddings.service import EmbeddingService
 from app.guardrails.injection import detect_injection
 from app.guardrails.pii import PIIRedactor, restore_placeholders
+from app.live.transcript_store import supersede_live_drafts
 from app.llm.interface import LLMCompletionResponse, LLMProvider
 from app.logging import get_logger
 from app.pipeline.audio import AudioNormalizer
@@ -48,6 +49,7 @@ from app.pipeline.diarize import (
 )
 from app.pipeline.state_machine import transition_meeting_status
 from app.pipeline.transcribe import Transcriber, WordTimestamp
+from app.security.encryption import EncryptedBlob, build_key_provider
 from app.storage.interface import Storage
 
 logger = get_logger(__name__)
@@ -142,9 +144,12 @@ class BatchPipelineOrchestrator:
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def _load_segments(self, meeting_id: uuid.UUID) -> list[TranscriptSegment]:
+        transcript = await self._latest_batch_transcript(meeting_id)
+        if transcript is None:
+            return []
         stmt = (
             sa.select(TranscriptSegment)
-            .where(TranscriptSegment.meeting_id == meeting_id)
+            .where(TranscriptSegment.transcript_id == transcript.id)
             .order_by(TranscriptSegment.sequence_num.asc())
         )
         return list((await self._session.execute(stmt)).scalars().all())
@@ -152,7 +157,20 @@ class BatchPipelineOrchestrator:
     async def _load_pii_map(self, meeting_id: uuid.UUID) -> dict[str, str]:
         stmt = sa.select(PIIMapping).where(PIIMapping.meeting_id == meeting_id)
         rows = (await self._session.execute(stmt)).scalars().all()
-        return {row.placeholder: row.original_value for row in rows}
+        if not rows:
+            return {}
+        key_provider = build_key_provider(self._settings)
+        return {
+            row.placeholder: key_provider.decrypt(
+                EncryptedBlob(
+                    ciphertext=row.ciphertext,
+                    nonce=row.nonce,
+                    wrapped_dek=row.wrapped_dek,
+                    key_id=row.key_id,
+                )
+            )
+            for row in rows
+        }
 
     async def _run_stage(
         self,
@@ -265,8 +283,12 @@ class BatchPipelineOrchestrator:
         wav_bytes = await self._deps.storage.get_bytes(key)
         result = await self._deps.transcriber.transcribe(wav_bytes)
 
+        batch_ids_subq = sa.select(Transcript.id).where(
+            Transcript.meeting_id == meeting.id,
+            Transcript.kind == TranscriptKind.BATCH,
+        )
         await self._session.execute(
-            sa.delete(TranscriptSegment).where(TranscriptSegment.meeting_id == meeting.id)
+            sa.delete(TranscriptSegment).where(TranscriptSegment.transcript_id.in_(batch_ids_subq))
         )
         await self._session.execute(
             sa.delete(Transcript).where(
@@ -274,6 +296,7 @@ class BatchPipelineOrchestrator:
                 Transcript.kind == TranscriptKind.BATCH,
             )
         )
+        await supersede_live_drafts(self._session, meeting.id)
         transcript = Transcript(
             meeting_id=meeting.id,
             kind=TranscriptKind.BATCH,
@@ -442,15 +465,20 @@ class BatchPipelineOrchestrator:
                 existing_mappings=existing_mappings,
             )
             seg.redacted_text = redaction.redacted_text
+            key_provider = build_key_provider(self._settings)
             for entry in redaction.mappings:
                 existing_mappings[entry.placeholder] = entry.original_value
+                blob = key_provider.encrypt(entry.original_value)
                 self._session.add(
                     PIIMapping(
                         org_id=meeting.org_id,
                         meeting_id=meeting.id,
                         placeholder=entry.placeholder,
                         entity_type=entry.entity_type,
-                        original_value=entry.original_value,
+                        ciphertext=blob.ciphertext,
+                        nonce=blob.nonce,
+                        wrapped_dek=blob.wrapped_dek,
+                        key_id=blob.key_id,
                     )
                 )
                 redacted_mappings_count += 1

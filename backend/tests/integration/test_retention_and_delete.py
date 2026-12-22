@@ -127,6 +127,10 @@ async def test_hard_delete_meeting_cascades_and_keeps_audit(
     meeting.audio_storage_key = orig_key
     meeting.normalized_audio_storage_key = norm_key
 
+    from app.config import get_settings
+    from app.security.encryption import build_key_provider
+
+    blob = build_key_provider(get_settings()).encrypt("secret@example.com")
     owner_id = uuid.UUID(str(owner["user"]["id"]))
     db_session.add(
         PIIMapping(
@@ -134,7 +138,10 @@ async def test_hard_delete_meeting_cascades_and_keeps_audit(
             meeting_id=meeting_id,
             placeholder="<EMAIL_ADDRESS_1>",
             entity_type="EMAIL_ADDRESS",
-            original_value="secret@example.com",
+            ciphertext=blob.ciphertext,
+            nonce=blob.nonce,
+            wrapped_dek=blob.wrapped_dek,
+            key_id=blob.key_id,
         )
     )
     db_session.add(

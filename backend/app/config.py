@@ -74,6 +74,31 @@ class Settings(BaseSettings):
     default_org_max_storage_bytes: int = 10_737_418_240
     default_org_max_requests: int = 10_000
     default_org_max_voice_seconds: int = 36_000
+    default_org_max_live_minutes: int = 300
+    default_org_max_concurrent_live_sessions: int = 10
+
+    pii_encryption_keys: str = ""
+    pii_active_key_id: str = "v1"
+
+    email_backend: Literal["console", "smtp", "fake"] = "console"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "no-reply@meetmind.local"
+    smtp_use_tls: bool = True
+
+    consent_notice_version: str = "2026-01"
+
+    whisper_live_model: str = "base"
+    live_transcriber_backend: Literal["fake", "http"] = "fake"
+    live_agent_interval_seconds: int = 75
+    live_disconnect_grace_seconds: int = 60
+    live_state_ttl_seconds: int = 600
+    live_queue_max_frames: int = 200
+    live_window_seconds: int = 8
+    live_max_window_seconds: int = 24
+    live_chunk_persist_seconds: int = 10
 
     invitation_expire_hours: int = 72
 

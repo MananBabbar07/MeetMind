@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.db.models.consent import ConsentSource
 from app.db.models.meeting import MeetingRole, MeetingStatus
 from app.schemas.common import TimestampedModel
 
@@ -58,3 +59,20 @@ class MeetingPermissionResponse(TimestampedModel):
     user_id: uuid.UUID
     role: MeetingRole
     granted_by: uuid.UUID
+
+
+class ConsentRecordRequest(BaseModel):
+    notice_version: str = Field(min_length=1, max_length=64)
+    source: ConsentSource = ConsentSource.UPLOAD
+
+
+class ConsentRecordResponse(BaseModel):
+    id: uuid.UUID
+    org_id: uuid.UUID
+    meeting_id: uuid.UUID
+    user_id: uuid.UUID
+    acknowledged_at: datetime
+    notice_version: str
+    source: ConsentSource
+
+    model_config = {"from_attributes": True}

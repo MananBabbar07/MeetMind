@@ -16,6 +16,7 @@ from app.cache.redis import get_redis
 from app.config import Settings
 from app.db.models.user import User
 from app.db.session import get_db_session
+from app.email.factory import build_email_sender
 from app.schemas.org import (
     AcceptInvitationRequest,
     InvitationResponse,
@@ -156,6 +157,7 @@ async def invite_member(
     ip_address: str | None = Depends(get_client_ip),
 ) -> InvitationResponse:
     service = OrgService(session, redis, settings)
+    org = await service.get_org(ctx.org_id)
     invitation, raw_token = await service.invite_member(
         org_id=ctx.org_id,
         email=str(body.email),
@@ -165,8 +167,15 @@ async def invite_member(
         request_id=request_id,
         ip_address=ip_address,
     )
+    email_sender = build_email_sender(settings)
+    await email_sender.send_invitation(
+        to_email=str(body.email),
+        org_name=org.name,
+        role=body.role.value,
+        invite_token=raw_token,
+    )
     response = InvitationResponse.model_validate(invitation)
-    exposed_token = raw_token if settings.environment == "local" else None
+    exposed_token = raw_token if settings.environment == "test" else None
     return response.model_copy(update={"invite_token": exposed_token})
 
 

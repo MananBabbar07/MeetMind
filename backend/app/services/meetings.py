@@ -10,18 +10,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.authz.permissions import OrgPermission
 from app.authz.policies import can_grant_meeting_role, has_org_permission
 from app.config import Settings
+from app.db.models.consent import ConsentSource
 from app.db.models.meeting import Meeting, MeetingPermissionGrant, MeetingRole, MeetingStatus
 from app.db.models.org import Membership, OrgRole
 from app.db.models.user import User
 from app.errors import AppError
 from app.services.audit import AuditService
+from app.services.consent import ConsentService
 from app.services.quotas import QuotaService
 
 
 class MeetingService:
     def __init__(self, session: AsyncSession, redis: Redis, settings: Settings) -> None:
         self._session = session
+        self._settings = settings
         self._audit = AuditService(session)
+        self._consent = ConsentService(session)
         self._quotas = QuotaService(session, redis, settings)
 
     async def create_meeting(
@@ -66,6 +70,16 @@ class MeetingService:
             granted_by=actor.id,
         )
         self._session.add(grant)
+        if consent_recorded:
+            await self._consent.record(
+                org_id=org_id,
+                meeting_id=meeting.id,
+                user_id=actor.id,
+                notice_version=self._settings.consent_notice_version,
+                source=ConsentSource.UPLOAD,
+                request_id=request_id,
+                ip_address=ip_address,
+            )
         await self._audit.record(
             action="meeting.created",
             resource_type="meeting",

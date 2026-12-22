@@ -11,6 +11,7 @@ from app.db.base import Base
 from app.db.models import (
     ActionItem,
     AuditLog,
+    ConsentRecord,
     Decision,
     Embedding,
     HumanLabel,
@@ -48,6 +49,7 @@ _MODELS = (
     MeetingPermissionGrant,
     MeetingStatusTransition,
     AuditLog,
+    ConsentRecord,
     OrgQuota,
     OrgUsage,
     OrgPolicy,
