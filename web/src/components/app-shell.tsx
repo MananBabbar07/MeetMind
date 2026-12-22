@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, MessageSquare, Mic, Moon, Shield, Sun, Users } from "lucide-react";
+import { LogOut, MessageSquare, Mic, Moon, Radio, Shield, Sun, Users } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }): React.JSX
 
   const navItems = [
     { href: "/meetings", label: "Meetings", icon: Mic },
+    { href: "/live", label: "Live", icon: Radio },
     { href: "/ask", label: "Ask", icon: MessageSquare },
     { href: "/orgs", label: "Organization", icon: Users },
     { href: "/admin", label: "Admin", icon: Shield },
